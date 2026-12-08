@@ -34,7 +34,7 @@ export function reactionCounts(p: Post): [string, number][] {
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
 
-export interface CardOpts { open?: boolean; asFriend?: boolean; miniTray?: boolean; pop?: string | null; link?: boolean }
+export interface CardOpts { open?: boolean; asFriend?: boolean; miniTray?: boolean; pop?: string | null; link?: boolean; hint?: boolean }
 
 /** Tray buttons: built-ins, your stickers, and a control to add one. Drag starts from data-sticker-src. */
 export function stickerButtons(postId: string, withLabels: boolean): string {
@@ -112,7 +112,7 @@ export function receiptCard(p: Post, o: CardOpts = {}): string {
   const cap = p.caption ? `<div class="cap">${esc(p.caption)}</div>` : '';
   const pills = counts.slice(0, 3).map(([k, n]) => `<span class="pill" title="${esc(store.stickerName(k))}">${renderSticker(k)}${n}</span>`).join('');
   const bar = `<div class="bar">${pills}${o.open ? '' : `<button class="cm" ${open} aria-label="${p.comments.length} comments">💬 ${p.comments.length}</button><button class="addst" data-act="tray" data-id="${p.id}" aria-label="Add a sticker">+ sticker</button>`}</div>`;
-  const mini = o.miniTray ? `<div class="minitray">${stickerButtons(p.id, false)}</div>` : '';
+  const mini = o.miniTray ? `<div class="minitray">${o.hint ? '<p class="draghint">Hold a sticker and drag it onto the photo.</p>' : ''}${stickerButtons(p.id, false)}</div>` : '';
 
   const go = o.open ? '' : ` data-go="#/post/${p.id}" role="link" tabindex="0"`;
   if (!p.photo) {

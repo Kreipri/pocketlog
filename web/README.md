@@ -25,15 +25,16 @@ npm run icons     # rebuild PWA icons from public/favicon.svg
 
 ## What’s in the app
 
-- **Feed** — friends, receipt cards (photo or quick-log slip), private amounts, sticker reactions. Drag a sticker from the tray onto a photo; tap one that’s already there to peel it off.
-- **Your face and your stickers** — hair, skin, accent, and display name in You. Add a sticker from a photo. Built-in stickers stay.
+- **Sample and My budget** — Sample is the demo (Mika, Jo, Sam, Lou, Rin). It is labeled Sample and does not change the real budget. My budget is the signed-in log. Signed out, a person can open Sample or sign in.
+- **Feed** — friends, receipt cards (photo or quick-log slip), private amounts, sticker reactions. Hold a sticker and drag it onto a photo. Tap one that’s already there to peel it off. The first time, the feed says how.
+- **Your face and your stickers** — tap your face in the friends row, or Edit your face in You. Hair, skin, accent, and display name. Add a sticker from a photo. Built-in stickers stay.
 - **Account** — sign up and log in, once a Supabase project is connected. Until then the screens explain that, and nothing on the phone is sent anywhere.
 - **Opened post** — reactions, comments, and for your own posts a friend/owner preview plus the private toggle.
 - **Log** — the green + button. Photo from the camera or a file, or no photo. Amount, category, optional caption, private toggle, date.
 - **Stats, calendar, history, saved** — the money screens from the tracker prototype.
 - **Notices and you** — reminder voice, and the name, budget and reminder times. These two screens were not in the static prototypes.
 
-Sample friends (Mika, Jo, Sam, Lou, Rin) and a few weeks of history are generated on each load. They stay on this device. Receipts you log, your reactions, comments, goals, custom stickers and settings stay in IndexedDB on this device (`pocketlog` database). Signed out, nothing is sent anywhere. Signed in, your own logs, sticker positions, custom stickers and avatar sync to your account. Another person’s posts are not loaded.
+Sample keeps its own IndexedDB key (`sample`): demo friends, demo posts, and anything you change while Sample is on. My budget uses the `state` key and, once you are signed in, your account. Switching modes does not copy one into the other. On My budget, add a friend by username. Their shared posts show in the feed. A private amount stays private. Sample friends never become account friends.
 
 ## Data layer
 
@@ -61,7 +62,7 @@ That is the whole client config. Real email and Google login stay off until thos
 These steps match the current Supabase docs (password auth, redirect URLs, Sign in with Google, API keys).
 
 1. Create a project. Email and password auth is enabled by default. On hosted projects, email confirmation is required by default, so a new account may need to open the confirmation mail before the first log-in.
-2. In the SQL editor, run `web/supabase/schema.sql`. That creates `profiles`, `logs`, `reactions`, and `custom_stickers`, turns on row level security for each, and limits every policy to `auth.uid()`. It also adds `email_for_username` and `username_available`, and a trigger that reserves the username when the auth user is created. Usernames are unique, case-insensitive, 2–24 letters, numbers, or underscores.
+2. In the SQL editor, run `web/supabase/schema.sql`. That creates `profiles`, `logs`, `reactions`, `custom_stickers`, and `friendships`, turns on row level security for each, and adds `email_for_username`, `username_available`, `add_friend`, and `my_friends`. A person can read their own rows. They can also read a friend’s log when the amount is not private. Usernames are unique, case-insensitive, 2–24 letters, numbers, or underscores. If the tables already exist, run the file again so the friendships section is applied. The publishable key cannot run this SQL.
 3. Open [URL Configuration](https://supabase.com/dashboard/project/_/auth/url-configuration). Set Site URL to the live app, and add both of these to Redirect URLs. The app sends exactly these as `emailRedirectTo` / `redirectTo` (no hash):
    - `https://kreipri.github.io/pocketlog/`
    - `http://localhost:5173/`

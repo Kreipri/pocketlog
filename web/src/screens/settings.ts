@@ -3,10 +3,10 @@ import { learnedTimes, reminderMessage, REMINDER_TEXT } from '../data/selectors'
 import { ICON } from '../ui';
 import { esc } from '../lib/format';
 import { renderSticker, sticker } from '../lib/stickers';
-import { ACCENT_COLOURS, HAIR_COLOURS, HAIR_STYLES, renderLook, SKIN_TONES, type HairStyle } from '../lib/avatars';
+import { renderLook } from '../lib/avatars';
 import { nameFromFile, shrinkImage } from '../lib/image';
 import { authConfigured, NOT_CONNECTED, signedIn, signOut } from '../lib/auth';
-import type { AvatarLook, ReminderSettings } from '../data/types';
+import type { ReminderSettings } from '../data/types';
 
 const KEYS = ['breakfast', 'lunch', 'shopping', 'dinner', 'wrap'] as const;
 
@@ -36,18 +36,6 @@ actions.name = el => {
   if (v) void store.saveSettings({ name: v.slice(0, 24) });
 };
 let armSticker = '';
-actions.look = el => {
-  const part = el.dataset.part;
-  const v = el.dataset.v ?? '';
-  const cur = store.settings().look;
-  const next: AvatarLook = { ...cur };
-  if (part === 'style' && (HAIR_STYLES as string[]).includes(v)) next.style = v as HairStyle;
-  else if (part === 'skin' && SKIN_TONES.includes(v)) next.skin = v;
-  else if (part === 'hair' && HAIR_COLOURS.includes(v)) next.hair = v;
-  else if (part === 'acc' && ACCENT_COLOURS.includes(v)) next.acc = v;
-  else return;
-  void store.saveSettings({ look: next });
-};
 actions.addsticker = async el => {
   const input = el as HTMLInputElement;
   const file = input.files?.[0];
@@ -80,16 +68,11 @@ actions.asknotify = async () => {
   if (perm === 'granted') hooks.toast(`${sticker('saved')}<div>reminders can ping this device while pocketlog is installed.</div>`);
 };
 
-function dots(part: 'skin' | 'hair' | 'acc', label: string, values: string[], cur: string): string {
-  return `<div class="lbl">${label}</div><div class="dots" role="group" aria-label="${label}">${values.map(v => `<button type="button" class="dot${cur === v ? ' on' : ''}" style="background:${v}" data-act="look" data-part="${part}" data-v="${v}" aria-pressed="${cur === v}" aria-label="${label} ${v}"></button>`).join('')}</div>`;
-}
-
 export function settingsScreen(): Screen {
   const s = store.settings();
   const r = s.reminders;
   const look = s.look;
-  const hair = HAIR_STYLES.map(style => `<button type="button" class="facebtn${look.style === style ? ' on' : ''}" data-act="look" data-part="style" data-v="${style}" aria-pressed="${look.style === style}" aria-label="${style} hair">${renderLook({ ...look, style }, 'mini')}</button>`).join('');
-  const face = `<div class="you-face">${renderLook(look, 'big')}<div class="face-picks"><div class="lbl">Hair</div><div class="faces">${hair}</div>${dots('hair', 'Hair colour', HAIR_COLOURS, look.hair)}${dots('skin', 'Skin', SKIN_TONES, look.skin)}${dots('acc', 'Accent', ACCENT_COLOURS, look.acc)}</div></div>`;
+  const face = `<div class="you-face">${renderLook(look, 'big')}<div><p class="note" style="margin:0 0 8px">Hair, colours, and your display name.</p><a class="btn block" href="#/face">Edit your face</a></div></div>`;
   const account = signedIn();
   const accountCard = `<div class="card set"><div class="ch-h"><h3>Account</h3></div>${account
     ? `<p class="note" style="margin:0 0 8px">Signed in as @${esc(account.username || 'you')}</p><button class="btn ghost block" type="button" data-act="logout">Log out</button>`
@@ -126,6 +109,6 @@ export function settingsScreen(): Screen {
       <button class="btn ghost block" type="button" data-act="asknotify" style="margin-top:8px">${perm === 'granted' ? 'System reminders are on' : perm === 'denied' ? 'System reminders are blocked' : 'Allow reminders on this device'}</button>
     </div>
     ${stickerCard}
-    <div class="card"><div class="note" style="margin:0">Signed out, receipts, stickers and your face stay on this phone. Signed in, they sync to your account. Sample friends stay on this device.</div></div>`;
+    <div class="card"><div class="note" style="margin:0">${store.isDemo() ? 'Sample is a demo on this phone. It does not change My budget.' : 'My budget keeps your monthly budget, receipts, stickers, and face on your account.'}</div></div>`;
   return { html, bare: true };
 }

@@ -13,12 +13,15 @@ import { attachAccount, attachedUser, detachAccount } from './data/account';
 import { LocalStore } from './data/localStore';
 import { reminderMessage, reminderTimes, todayKey } from './data/selectors';
 import { setMeLook } from './lib/avatars';
-import { supabase, takeAuthError } from './lib/auth';
+import { signedIn, supabase, takeAuthError } from './lib/auth';
+import { budgetLocked, currentMode, onMode, setMode } from './data/mode';
+import { loadCircle } from './data/friends';
 import { bindStickerDrag, takeSwallowClick } from './lib/drag';
 import { esc } from './lib/format';
 import { setCustomStickers, sticker } from './lib/stickers';
 import { tabbar } from './ui';
-import { feedScreen } from './screens/feed';
+import { budgetGate, feedScreen } from './screens/feed';
+import { faceScreen } from './screens/face';
 import { historyScreen } from './screens/history';
 import { openLog, submitLog } from './screens/log';
 import { notificationsScreen } from './screens/notifications';
@@ -65,7 +68,9 @@ function parse(hash: string): { name: string; id?: string } {
 }
 
 function screenFor(name: string, id?: string): Screen {
+  if (budgetLocked() && name !== 'login' && name !== 'signup') return budgetGate();
   switch (name) {
+    case 'face': return faceScreen();
     case 'stats': return statsScreen();
     case 'calendar': return calendarScreen();
     case 'saved': return savingsScreen();
@@ -158,6 +163,7 @@ app.addEventListener('submit', e => {
   else if (form.dataset.form === 'comment') actions.comment?.(form, e);
   else if (form.dataset.form === 'deposit') void submitDeposit();
   else if (form.dataset.form === 'goal') void submitGoal();
+  else if (form.dataset.form === 'friend') actions.addfriend?.(form, e);
 });
 app.addEventListener('change', e => {
   const el = e.target as HTMLElement;
@@ -190,26 +196,41 @@ function checkReminders() {
 
 async function boot() {
   stage.innerHTML = `<div class="scroll" data-screen="loading"><div class="empty">opening your pocketlog…</div></div>`;
-  const local = new LocalStore();
-  setStore(local);
-  try { await local.init(); }
+  const sample = new LocalStore({ key: 'sample', demo: true });
+  const budget = new LocalStore({ key: 'state', demo: false });
+  setStore(sample);
+  try {
+    await sample.init();
+    await budget.init();
+  }
   catch {
     stage.innerHTML = `<div class="scroll"><div class="empty">couldn’t open your log on this device ✿</div></div>`;
     return;
   }
-  local.subscribe(() => paint(false));
+  sample.subscribe(() => { if (store === sample) paint(false); });
+  budget.subscribe(() => { if (store === budget) paint(false); });
+  const applyMode = () => {
+    const next = currentMode() === 'budget' && signedIn() ? budget : sample;
+    if (store !== next) setStore(next);
+    hooks.rerender();
+  };
+  onMode(applyMode);
   const authProblem = takeAuthError();
   if (supabase) {
     const fail = () => hooks.toast(`<div>Saved on this phone. Couldn’t reach your account.</div>`);
     supabase.auth.onAuthStateChange((event, session) => {
       if (!session || event === 'SIGNED_OUT') {
-        if (event === 'SIGNED_OUT') { detachAccount(local); hooks.rerender(); }
+        if (event === 'SIGNED_OUT') { detachAccount(budget); applyMode(); }
         return;
       }
       if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') return;
       if (attachedUser() === session.user.id && event !== 'SIGNED_IN') return;
       window.setTimeout(() => {
-        void attachAccount(local, session, fail).then(() => hooks.rerender());
+        void attachAccount(budget, session, fail).then(async () => {
+          setMode('budget');
+          await loadCircle(budget);
+          hooks.rerender();
+        });
       }, 0);
     });
   }

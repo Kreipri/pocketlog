@@ -2,10 +2,21 @@ import { store } from '../app';
 
 const THRESH = 8;
 let swallowClick = false;
+let swallowTimer = 0;
+
+/** A drag is not a click. The click that follows pointerup is ignored, and only that click. */
+function armSwallow() {
+  swallowClick = true;
+  window.clearTimeout(swallowTimer);
+  swallowTimer = window.setTimeout(() => { swallowClick = false; }, 700);
+}
+
+document.addEventListener('pointerdown', () => { swallowClick = false; }, true);
 
 export function takeSwallowClick(): boolean {
   if (!swallowClick) return false;
   swallowClick = false;
+  window.clearTimeout(swallowTimer);
   return true;
 }
 
@@ -30,6 +41,40 @@ function photoAt(x: number, y: number): HTMLElement | null {
   return null;
 }
 
+let releaseScroll: (() => void) | null = null;
+
+/** The feed scrolls in .scroll. A finger on a sticker must not start that scroll. */
+function lockScroll(): () => void {
+  const sc = document.querySelector<HTMLElement>('.scroll');
+  const top = sc?.scrollTop ?? 0;
+  const prevOverflow = sc?.style.overflow ?? '';
+  const prevTouch = sc?.style.touchAction ?? '';
+  if (sc) {
+    sc.style.overflow = 'hidden';
+    sc.style.touchAction = 'none';
+  }
+  const block = (ev: TouchEvent) => { ev.preventDefault(); };
+  window.addEventListener('touchmove', block, { passive: false });
+  return () => {
+    if (sc) {
+      sc.style.overflow = prevOverflow;
+      sc.style.touchAction = prevTouch;
+      if (sc.scrollTop !== top) sc.scrollTop = top;
+    }
+    window.removeEventListener('touchmove', block);
+  };
+}
+
+function holdScroll() {
+  releaseScroll?.();
+  releaseScroll = lockScroll();
+}
+
+function dropScroll() {
+  releaseScroll?.();
+  releaseScroll = null;
+}
+
 function track(pid: number, move: (ev: PointerEvent) => void, up: (ev: PointerEvent) => void) {
   const onMove = (ev: PointerEvent) => { if (ev.pointerId === pid) move(ev); };
   const onUp = (ev: PointerEvent) => {
@@ -37,15 +82,17 @@ function track(pid: number, move: (ev: PointerEvent) => void, up: (ev: PointerEv
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);
+    dropScroll();
     up(ev);
   };
-  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointermove', onMove, { passive: false });
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
 }
 
 function onTrayDown(e: PointerEvent) {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  holdScroll();
   const btn = e.currentTarget as HTMLElement;
   const startX = e.clientX, startY = e.clientY;
   let ghost: HTMLElement | null = null;
@@ -69,7 +116,7 @@ function onTrayDown(e: PointerEvent) {
     ghost?.remove();
     document.querySelectorAll('.ph.drop-hot').forEach(n => n.classList.remove('drop-hot'));
     if (!dragged) return;
-    swallowClick = true;
+    armSwallow();
     btn.dataset.suppress = '1';
     const ph = photoAt(ev.clientX, ev.clientY);
     const postId = ph?.dataset.post;
@@ -84,11 +131,12 @@ function onTrayDown(e: PointerEvent) {
 
 function onStuckDown(e: PointerEvent) {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  holdScroll();
   e.preventDefault();
   e.stopPropagation();
   const el = e.currentTarget as HTMLElement;
   const photo = el.closest('.ph');
-  if (!(photo instanceof HTMLElement)) return;
+  if (!(photo instanceof HTMLElement)) { dropScroll(); return; }
   const startX = e.clientX, startY = e.clientY;
   const rect = photo.getBoundingClientRect();
   const cx = rect.left + (parseFloat(el.style.getPropertyValue('--x')) / 100) * rect.width;
@@ -106,7 +154,7 @@ function onStuckDown(e: PointerEvent) {
     el.classList.add('dragging');
   };
   const up = (ev: PointerEvent) => {
-    swallowClick = true;
+    armSwallow();
     const postId = el.dataset.post;
     const sticker = el.dataset.k;
     if (!postId || !sticker) return;
