@@ -66,8 +66,14 @@ interface Saved {
   stickers?: CustomSticker[];
 }
 
-const KEY = 'state';
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+export interface StoreOptions {
+  /** IndexedDB key. The real budget uses `state`. Sample uses its own key. */
+  key?: string;
+  /** Demo friends and demo posts. Writes never sync to an account. */
+  demo?: boolean;
+}
 
 function clampPct(n: number): number {
   if (!Number.isFinite(n)) return 50;
@@ -84,19 +90,53 @@ export class LocalStore implements DataStore {
   private sync: AccountSync | null = null;
   private syncError: (() => void) | null = null;
   private syncToastAt = 0;
+  private circle: User[] = [];
+  private circlePosts: Post[] = [];
+
+  constructor(private readonly opts: StoreOptions = {}) {}
+
+  private bucket() { return this.opts.key ?? 'state'; }
+  private photoBlobKey(ref: string) {
+    const id = ref.startsWith('idb:') ? ref.slice(4) : ref;
+    return (this.opts.demo ? 'photo:sample:' : 'photo:') + id;
+  }
+  private stickerBlobKey(id: string) {
+    return (this.opts.demo ? 'sticker:sample:' : 'sticker:') + id;
+  }
 
   setSync(sync: AccountSync | null, onError?: () => void) {
+    if (this.opts.demo) return;
     this.sync = sync;
     this.syncError = onError ?? null;
   }
 
+  /** Friends and the posts they have shared. Not persisted; the account is fetched again on the next visit. */
+  setCircle(users: User[], posts: { post: Post; photo: Blob | null }[]) {
+    this.circle = users.filter(u => !u.isMe);
+    this.circlePosts = [];
+    for (const item of posts) {
+      const post: Post = { ...item.post, reactions: item.post.reactions ?? [], comments: item.post.comments ?? [] };
+      if (item.photo) {
+        const ref = post.photo?.startsWith('idb:') ? post.photo : 'idb:friend-' + post.id;
+        post.photo = ref;
+        const prev = this.urls.get(ref);
+        if (prev) URL.revokeObjectURL(prev);
+        this.urls.set(ref, URL.createObjectURL(item.photo));
+      }
+      this.circlePosts.push(post);
+    }
+    this.cache = null;
+    this.notify();
+  }
+
   async init() {
     this.seed = buildSeed(this.now());
-    const saved = await kvGet<Saved>(KEY);
+    const saved = await kvGet<Saved>(this.bucket());
     this.st = this.normalize(saved);
     for (const p of this.st.entries) if (p.photo?.startsWith('idb:')) await this.loadPhoto(p.photo);
     for (const s of this.st.stickers) await this.loadSticker(s.id);
-    if (!saved) await this.persist();
+    // Sample keeps its own key. An empty My budget stays unwritten until a real save.
+    if (!saved && this.opts.demo) await this.persist();
   }
 
   private normalize(saved: Saved | undefined): Persisted {
@@ -115,8 +155,8 @@ export class LocalStore implements DataStore {
       reactions: saved?.reactions ?? {},
       comments: saved?.comments ?? {},
       overrides: saved?.overrides ?? {},
-      goals: saved?.goals ?? this.seed.goals,
-      deposits: saved?.deposits ?? this.seed.deposits,
+      goals: saved?.goals ?? (this.opts.demo ? this.seed.goals : []),
+      deposits: saved?.deposits ?? (this.opts.demo ? this.seed.deposits : []),
       settings: {
         name: saved?.settings?.name || 'Bea',
         budgetCents: saved?.settings?.budgetCents ?? 100000,
@@ -129,14 +169,14 @@ export class LocalStore implements DataStore {
   }
 
   private async loadPhoto(ref: string) {
-    const blob = await kvGet<Blob>('photo:' + ref.slice(4));
+    const blob = await kvGet<Blob>(this.photoBlobKey(ref));
     if (blob) this.urls.set(ref, URL.createObjectURL(blob));
   }
   private async loadSticker(id: string) {
-    const blob = await kvGet<Blob>('sticker:' + id);
+    const blob = await kvGet<Blob>(this.stickerBlobKey(id));
     if (blob) this.stickerUrls.set(id, URL.createObjectURL(blob));
   }
-  private async persist() { await kvSet(KEY, this.st); }
+  private async persist() { await kvSet(this.bucket(), this.st); }
   private notify() { this.cache = null; this.subs.forEach(f => f()); }
   private mirror(task: Promise<void> | undefined) {
     if (!task) return;
@@ -151,7 +191,11 @@ export class LocalStore implements DataStore {
   now() { return new Date(); }
 
   me(): User { return { id: 'me', name: this.st?.settings.name ?? 'Bea', isMe: true }; }
-  users(): User[] { return [this.me(), ...this.seed.users.filter(u => !u.isMe)]; }
+  isDemo() { return !!this.opts.demo; }
+  users(): User[] {
+    const others = this.opts.demo ? this.seed.users.filter(u => !u.isMe) : this.circle;
+    return [this.me(), ...others];
+  }
   userName(id: string) { return this.users().find(u => u.id === id)?.name ?? id; }
 
   posts(): Post[] {
@@ -164,7 +208,8 @@ export class LocalStore implements DataStore {
         reactions: [...p.reactions, ...(this.st.reactions[p.id] ?? [])],
         comments: [...p.comments, ...(this.st.comments[p.id] ?? [])] };
     };
-    for (const p of [...this.seed.posts, ...this.st.entries]) { const m = merge(p); if (m) all.push(m); }
+    const sources = this.opts.demo ? [...this.seed.posts, ...this.st.entries] : [...this.st.entries, ...this.circlePosts];
+    for (const p of sources) { const m = merge(p); if (m) all.push(m); }
     all.sort((a, b) => +new Date(b.loggedAt) - +new Date(a.loggedAt));
     return (this.cache = all);
   }
@@ -182,7 +227,7 @@ export class LocalStore implements DataStore {
     let photo: string | undefined;
     if (e.photoBlob) {
       photo = 'idb:' + id;
-      await kvSet('photo:' + id, e.photoBlob);
+      await kvSet(this.photoBlobKey(id), e.photoBlob);
       this.urls.set(photo, URL.createObjectURL(e.photoBlob));
     }
     const p: Post = { id, userId: 'me', date: e.date, loggedAt: this.now().toISOString(), item: e.item, category: e.category, cents: e.cents,
@@ -203,7 +248,7 @@ export class LocalStore implements DataStore {
     const i = this.st.entries.findIndex(p => p.id === id);
     if (i >= 0) {
       const [p] = this.st.entries.splice(i, 1);
-      if (p.photo?.startsWith('idb:')) { await kvDel('photo:' + id); this.urls.delete(p.photo); }
+      if (p.photo?.startsWith('idb:')) { await kvDel(this.photoBlobKey(p.photo)); this.urls.delete(p.photo); }
       this.mirror(this.sync?.deleteEntry(id));
     } else this.st.overrides[id] = { ...this.st.overrides[id], deleted: true };
     await this.persist(); this.notify();
@@ -247,7 +292,7 @@ export class LocalStore implements DataStore {
   }
   async addCustomSticker(name: string, blob: Blob): Promise<CustomSticker> {
     const s: CustomSticker = { id: 'c-' + uid(), name: (name.trim() || 'sticker').slice(0, 24) };
-    await kvSet('sticker:' + s.id, blob);
+    await kvSet(this.stickerBlobKey(s.id), blob);
     this.stickerUrls.set(s.id, URL.createObjectURL(blob));
     this.st.stickers.push(s);
     await this.persist(); this.notify();
@@ -267,7 +312,7 @@ export class LocalStore implements DataStore {
     const i = this.st.stickers.findIndex(s => s.id === id);
     if (i < 0) return;
     this.st.stickers.splice(i, 1);
-    await kvDel('sticker:' + id);
+    await kvDel(this.stickerBlobKey(id));
     const url = this.stickerUrls.get(id);
     if (url) URL.revokeObjectURL(url);
     this.stickerUrls.delete(id);
@@ -306,7 +351,7 @@ export class LocalStore implements DataStore {
     for (const log of remote.logs) {
       const post: Post = { ...log.post, userId: 'me', reactions: [], comments: [] };
       if (log.photoBlob && post.photo?.startsWith('idb:')) {
-        await kvSet('photo:' + post.photo.slice(4), log.photoBlob);
+        await kvSet(this.photoBlobKey(post.photo), log.photoBlob);
         const prev = this.urls.get(post.photo);
         if (prev) URL.revokeObjectURL(prev);
         this.urls.set(post.photo, URL.createObjectURL(log.photoBlob));
@@ -319,7 +364,7 @@ export class LocalStore implements DataStore {
     for (const post of this.st.entries) {
       if (remoteEntryIds.has(post.id)) continue;
       let photo: Blob | null = null;
-      if (post.photo?.startsWith('idb:')) photo = (await kvGet<Blob>('photo:' + post.photo.slice(4))) ?? null;
+      if (post.photo?.startsWith('idb:')) photo = (await kvGet<Blob>(this.photoBlobKey(post.photo))) ?? null;
       entries.push({ post, photo });
     }
 
@@ -340,7 +385,7 @@ export class LocalStore implements DataStore {
     const remoteStickerIds = new Set(remote.stickers.map(s => s.id));
     for (const s of remote.stickers) {
       if (!s.id.startsWith('c-')) continue;
-      await kvSet('sticker:' + s.id, s.blob);
+      await kvSet(this.stickerBlobKey(s.id), s.blob);
       const prev = this.stickerUrls.get(s.id);
       if (prev) URL.revokeObjectURL(prev);
       this.stickerUrls.set(s.id, URL.createObjectURL(s.blob));
@@ -352,7 +397,7 @@ export class LocalStore implements DataStore {
     const stickers: PendingPush['stickers'] = [];
     for (const s of this.st.stickers) {
       if (remoteStickerIds.has(s.id)) continue;
-      const blob = await kvGet<Blob>('sticker:' + s.id);
+      const blob = await kvGet<Blob>(this.stickerBlobKey(s.id));
       if (blob) stickers.push({ sticker: s, blob });
     }
 

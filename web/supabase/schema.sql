@@ -1,8 +1,10 @@
 -- pocketlog accounts.
--- Run this once in the Supabase SQL editor. It creates the tables for one
--- person's own log, sticker positions, custom stickers, and avatar.
--- Row level security is on for every table. A signed-in person can read and
--- write only their own rows. The anon key cannot read another person's rows.
+-- Run this in the Supabase SQL editor. It is safe to run again.
+-- It creates the tables for a person's log, sticker positions, custom
+-- stickers, avatar, and friends.
+-- Row level security is on for every table. A signed-in person can write
+-- only their own rows. They can read their own rows, and a friend's log
+-- when the amount is not private. The anon key cannot read another person's rows.
 -- Do not put the service-role key or a Google client secret in the app.
 
 create table if not exists public.profiles (
@@ -196,3 +198,98 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- Friends. A person adds someone by username and can then read that
+-- person's posts whose amount is not private. Sample friends are not stored here.
+create table if not exists public.friendships (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  friend_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, friend_id),
+  constraint friendships_not_self check (user_id <> friend_id)
+);
+
+alter table public.friendships enable row level security;
+
+revoke all on public.friendships from public, anon;
+grant select, insert, delete on public.friendships to authenticated;
+
+drop policy if exists friendships_select_own on public.friendships;
+drop policy if exists friendships_insert_own on public.friendships;
+drop policy if exists friendships_delete_own on public.friendships;
+create policy friendships_select_own on public.friendships
+  for select to authenticated using (user_id = (select auth.uid()));
+create policy friendships_insert_own on public.friendships
+  for insert to authenticated with check (user_id = (select auth.uid()));
+create policy friendships_delete_own on public.friendships
+  for delete to authenticated using (user_id = (select auth.uid()));
+
+-- Own logs, plus a friend's log when the amount is not private.
+drop policy if exists logs_select_own on public.logs;
+drop policy if exists logs_select_visible on public.logs;
+create policy logs_select_visible on public.logs
+  for select to authenticated using (
+    user_id = (select auth.uid())
+    or (
+      coalesce(payload->>'private', 'false') not in ('true', 't')
+      and exists (
+        select 1 from public.friendships as f
+        where f.user_id = (select auth.uid())
+          and f.friend_id = logs.user_id
+      )
+    )
+  );
+
+create or replace function public.add_friend(lookup text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+  person public.profiles%rowtype;
+begin
+  if me is null then
+    raise exception 'not signed in';
+  end if;
+  if lookup is null or lookup !~ '^[A-Za-z0-9_]{2,24}$' then
+    raise exception 'bad username';
+  end if;
+  select * into person from public.profiles
+  where lower(username) = lower(lookup)
+  limit 1;
+  if person.id is null then
+    return null;
+  end if;
+  if person.id = me then
+    raise exception 'that is you';
+  end if;
+  insert into public.friendships (user_id, friend_id)
+  values (me, person.id)
+  on conflict do nothing;
+  return jsonb_build_object(
+    'id', person.id,
+    'username', person.username,
+    'display_name', person.display_name,
+    'look', person.look
+  );
+end;
+$$;
+
+create or replace function public.my_friends()
+returns table (id uuid, username text, display_name text, look jsonb)
+language sql
+security definer
+set search_path = ''
+as $$
+  select p.id, p.username, p.display_name, p.look
+  from public.friendships as f
+  join public.profiles as p on p.id = f.friend_id
+  where f.user_id = auth.uid();
+$$;
+
+revoke all on function public.add_friend(text) from public, anon, authenticated;
+revoke all on function public.my_friends() from public, anon, authenticated;
+grant execute on function public.add_friend(text) to authenticated;
+grant execute on function public.my_friends() to authenticated;

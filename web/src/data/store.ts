@@ -18,6 +18,8 @@ export interface DataStore {
   me(): User;
   users(): User[];
   userName(id: string): string;
+  /** Sample is the demo. My budget is the signed-in log and never includes the demo friends. */
+  isDemo(): boolean;
 
   /** Everything the viewer can see, newest first. Amounts of other people's private posts are still
    *  present here; use canSeeAmount() — a real backend should redact them server-side. */

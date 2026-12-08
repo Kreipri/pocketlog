@@ -18,7 +18,14 @@ export const HAIR_COLOURS = [...new Set(Object.values(LOOKS).map(l => l.hair))];
 export const ACCENT_COLOURS = [...new Set(Object.values(LOOKS).map(l => l.acc))];
 
 let meLook: Look = { ...DEFAULT_LOOK };
+const friendLooks = new Map<string, Look>();
 export function setMeLook(look?: Partial<Look> | null) { meLook = { ...DEFAULT_LOOK, ...(look ?? {}) }; }
+export function setFriendLooks(list: { id: string; look?: Partial<Look> | null }[]) {
+  friendLooks.clear();
+  for (const row of list) {
+    if (row.look && typeof row.look.style === 'string') friendLooks.set(row.id, { ...DEFAULT_LOOK, ...row.look });
+  }
+}
 export function currentMeLook(): Look { return meLook; }
 
 export function renderLook(p: Look, cls = 'av'): string {
@@ -33,6 +40,6 @@ export function renderLook(p: Look, cls = 'av'): string {
 }
 
 export function avatar(userId: string, cls = 'av'): string {
-  const p = userId === 'me' ? meLook : (LOOKS[userId] ?? DEFAULT_LOOK);
+  const p = userId === 'me' ? meLook : (LOOKS[userId] ?? friendLooks.get(userId) ?? DEFAULT_LOOK);
   return renderLook(p, cls);
 }
