@@ -8,12 +8,12 @@ import '@fontsource/shantell-sans/latin-600-italic.css';
 import '@fontsource/gluten/latin-900.css';
 import './styles.css';
 
-import { actions, hooks, nav, scroll, setStore, store, type Screen } from './app';
-import { attachAccount, attachedUser, detachAccount } from './data/account';
+import { actions, go, hooks, nav, scroll, setStore, store, type Screen } from './app';
+import { attachAccount, attachedUser, detachAccount, setupStep } from './data/account';
 import { LocalStore } from './data/localStore';
 import { reminderMessage, reminderTimes, todayKey } from './data/selectors';
 import { setMeLook } from './lib/avatars';
-import { signedIn, supabase, takeAuthError } from './lib/auth';
+import { authFailure, signedIn, supabase, takeAuthError } from './lib/auth';
 import { budgetLocked, currentMode, onMode, setMode } from './data/mode';
 import { loadCircle } from './data/friends';
 import { bindStickerDrag, takeSwallowClick } from './lib/drag';
@@ -29,6 +29,7 @@ import { postScreen } from './screens/post';
 import { calendarScreen } from './screens/calendar';
 import { submitDeposit, submitGoal, savingsScreen } from './screens/savings';
 import { loginScreen, signupScreen } from './screens/auth';
+import { usernameScreen } from './screens/username';
 import { settingsScreen } from './screens/settings';
 import { statsScreen } from './screens/stats';
 
@@ -67,10 +68,28 @@ function parse(hash: string): { name: string; id?: string } {
   return { name: parts[0] || 'feed', id: parts[1] ? decodeURIComponent(parts[1]) : undefined };
 }
 
+function accountSetup(): 'username' | 'face' | 'ready' {
+  if (store.isDemo() || !signedIn()) return 'ready';
+  return setupStep();
+}
+
+/** After a session exists: username, then the face, then the feed. Sample is never sent here. */
+function landAfterAuth() {
+  if (!signedIn() || store.isDemo()) { hooks.rerender(); return; }
+  const step = setupStep();
+  const hash = location.hash || '#/feed';
+  const dest = step === 'username' ? '#/username' : step === 'face' ? '#/face' : (hash === '#/login' || hash === '#/signup' || hash === '#/username' ? '#/feed' : hash);
+  if (location.hash !== dest) go(dest);
+  else hooks.rerender();
+}
+
 function screenFor(name: string, id?: string): Screen {
   if (budgetLocked() && name !== 'login' && name !== 'signup') return budgetGate();
+  const setup = accountSetup();
+  if (setup === 'username') return usernameScreen();
+  if (setup === 'face') return faceScreen(true);
   switch (name) {
-    case 'face': return faceScreen();
+    case 'face': return (store.isDemo() || !signedIn()) ? feedScreen() : faceScreen(false);
     case 'stats': return statsScreen();
     case 'calendar': return calendarScreen();
     case 'saved': return savingsScreen();
@@ -122,6 +141,16 @@ function paint(focus: boolean) {
 
 function sync(focus: boolean) {
   const hash = location.hash || '#/feed';
+  const setup = accountSetup();
+  if (hash === '#/log' && (budgetLocked() || setup !== 'ready')) {
+    if (sheetHtml) hooks.sheet(null);
+    const dest = budgetLocked() ? '#/feed' : (setup === 'username' ? '#/username' : '#/face');
+    if (location.hash !== dest) { go(dest); return; }
+  }
+  if ((hash === '#/face' || hash.startsWith('#/face/')) && (store.isDemo() || !signedIn())) {
+    go('#/feed');
+    return;
+  }
   if (hash !== '#/log') behind = hash;
   if (hash === '#/log') openLog();
   else if (sheetHtml) hooks.sheet(null);
@@ -160,6 +189,7 @@ app.addEventListener('submit', e => {
   if (form.dataset.form === 'log') void submitLog();
   else if (form.dataset.form === 'signup') void actions.signup?.(form, e);
   else if (form.dataset.form === 'login') void actions.login?.(form, e);
+  else if (form.dataset.form === 'username') void actions.pickname?.(form, e);
   else if (form.dataset.form === 'comment') actions.comment?.(form, e);
   else if (form.dataset.form === 'deposit') void submitDeposit();
   else if (form.dataset.form === 'goal') void submitGoal();
@@ -215,29 +245,50 @@ async function boot() {
     hooks.rerender();
   };
   onMode(applyMode);
-  const authProblem = takeAuthError();
+  let authProblem = takeAuthError();
   if (supabase) {
     const fail = () => hooks.toast(`<div>Saved on this phone. Couldn’t reach your account.</div>`);
+    const { data, error } = await supabase.auth.getSession();
+    if (error && !authProblem) authProblem = authFailure(error.message);
+    if (data.session) {
+      await attachAccount(budget, data.session, fail);
+      setMode('budget');
+      await loadCircle(budget);
+    }
     supabase.auth.onAuthStateChange((event, session) => {
       if (!session || event === 'SIGNED_OUT') {
         if (event === 'SIGNED_OUT') { detachAccount(budget); applyMode(); }
         return;
       }
       if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') return;
-      if (attachedUser() === session.user.id && event !== 'SIGNED_IN') return;
+      if (attachedUser() === session.user.id) return;
       window.setTimeout(() => {
         void attachAccount(budget, session, fail).then(async () => {
           setMode('budget');
           await loadCircle(budget);
-          hooks.rerender();
+          landAfterAuth();
         });
       }, 0);
     });
   }
-  if (!location.hash) history.replaceState(null, '', '#/feed');
-  if (authProblem) hooks.toast(`<div>${esc(authProblem)}</div>`);
+  if (authProblem) {
+    const url = new URL(window.location.href);
+    url.hash = '#/login';
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+  } else if (signedIn()) {
+    const step = setupStep();
+    const dest = step === 'username' ? '#/username' : step === 'face' ? '#/face' : '#/feed';
+    if ((location.hash || '#/feed') !== dest) {
+      const url = new URL(window.location.href);
+      url.hash = dest;
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+  } else if (!location.hash) {
+    history.replaceState(null, '', '#/feed');
+  }
   window.addEventListener('hashchange', () => { nav.count++; sync(true); });
   sync(true);
+  if (authProblem) hooks.toast(`<div>${esc(authProblem)}</div>`);
   window.setInterval(checkReminders, 20000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
 }

@@ -1,4 +1,5 @@
-import { actions, store, type Screen } from '../app';
+import { actions, go, store, type Screen } from '../app';
+import { markFaceChosen } from '../data/account';
 import { ACCENT_COLOURS, HAIR_COLOURS, HAIR_STYLES, renderLook, SKIN_TONES, type HairStyle } from '../lib/avatars';
 import { ICON } from '../ui';
 import { esc } from '../lib/format';
@@ -21,16 +22,31 @@ actions.look = el => {
   void store.saveSettings({ look: next });
 };
 
-export function faceScreen(): Screen {
+actions.faceok = async () => {
+  const input = document.querySelector<HTMLInputElement>('#face-name');
+  const name = input?.value.trim().slice(0, 24) || store.settings().name;
+  await store.saveSettings({ name, look: store.settings().look });
+  markFaceChosen();
+  go('#/feed');
+};
+
+export function faceScreen(required = false): Screen {
   const s = store.settings();
   const look = s.look;
   const hair = HAIR_STYLES.map(style => `<button type="button" class="facebtn${look.style === style ? ' on' : ''}" data-act="look" data-part="style" data-v="${style}" aria-pressed="${look.style === style}" aria-label="${style} hair">${renderLook({ ...look, style }, 'mini')}</button>`).join('');
-  const where = store.isDemo() ? 'This face is only in Sample.' : 'This face is saved with your account.';
-  const html = `<div class="back"><button class="ib" data-act="back" data-to="#/feed" aria-label="Back">${ICON.back}</button>your face</div>
+  const back = required
+    ? '<span class="ib" aria-hidden="true"></span>'
+    : `<button class="ib" data-act="back" data-to="#/feed" aria-label="Back">${ICON.back}</button>`;
+  const done = required ? '<button class="btn block" type="button" data-act="faceok">Continue</button>' : '';
+  const where = required
+    ? 'This is saved on your account. It shows in the friends row and on your posts.'
+    : 'This face is saved with your account. It shows in the friends row and on your posts.';
+  const html = `<div class="back">${back}your face</div>
     <div class="card set">
       <div class="you-face">${renderLook(look, 'big')}<div class="face-picks"><div class="lbl">Hair</div><div class="faces">${hair}</div>${dots('hair', 'Hair colour', HAIR_COLOURS, look.hair)}${dots('skin', 'Skin', SKIN_TONES, look.skin)}${dots('acc', 'Accent', ACCENT_COLOURS, look.acc)}</div></div>
       <div class="field"><label for="face-name">Display name</label><input class="inp" id="face-name" maxlength="24" value="${esc(s.name)}" data-act="name"></div>
-      <p class="note" style="margin:0">${where} It shows in the friends row and on your posts.</p>
+      <p class="note" style="margin:0 0 12px">${where}</p>
+      ${done}
     </div>`;
   return { html, bare: true };
 }

@@ -4,8 +4,6 @@ import { dataUrlToBlob } from '../lib/image';
 import type { LocalStore } from './localStore';
 import type { AvatarLook, Post, User } from './types';
 
-const SETUP = 'Adding a friend turns on once the database update is applied.';
-
 interface FriendRow {
   id: string;
   username: string;
@@ -78,17 +76,47 @@ export async function loadCircle(local: LocalStore): Promise<void> {
   local.setCircle(users, posts);
 }
 
-export async function addFriend(raw: string): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (!supabase || !signedIn()) return { ok: false, message: 'Sign in to add a friend.' };
-  const lookup = raw.trim().replace(/^@/, '');
-  if (!/^[A-Za-z0-9_]{2,24}$/.test(lookup)) return { ok: false, message: 'Username: 2–24 letters, numbers, or underscores.' };
-  const res = await supabase.rpc('add_friend', { lookup });
-  if (res.error) {
-    const message = res.error.message;
-    if (missing(message) || res.error.code === 'PGRST202') return { ok: false, message: SETUP };
-    if (message.toLowerCase().includes('that is you')) return { ok: false, message: 'That’s you.' };
-    return { ok: false, message: 'Couldn’t add that friend.' };
+function asFriend(data: unknown): FriendRow | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const row = data as FriendRow;
+  return typeof row.id === 'string' ? row : null;
+}
+
+/** Keep the name even when no account matches. Link the account when one does. */
+export async function addFriend(local: LocalStore, raw: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!signedIn()) return { ok: false, message: 'Sign in to add a friend.' };
+  const made = await local.addPerson(raw);
+  if (!made.ok) return made;
+  const lookup = made.person.name;
+  if (!/^[A-Za-z0-9_]{2,24}$/.test(lookup) || !supabase) return { ok: true };
+  try {
+    const res = await supabase.rpc('add_friend', { lookup });
+    if (res.error) {
+      const message = res.error.message;
+      if (message.toLowerCase().includes('that is you')) {
+        await local.removePerson(made.person.id);
+        return { ok: false, message: 'That’s you.' };
+      }
+      if (missing(message) || res.error.code === 'PGRST202') return { ok: true };
+      return { ok: true };
+    }
+    const row = asFriend(res.data);
+    if (!row) return { ok: true };
+    if (row.id === signedIn()!.id) {
+      await local.removePerson(made.person.id);
+      return { ok: false, message: 'That’s you.' };
+    }
+    await local.linkPerson(made.person.id, row.id);
+    await loadCircle(local);
+    return { ok: true };
+  } catch {
+    return { ok: true };
   }
-  if (res.data == null) return { ok: false, message: 'No one has that username.' };
-  return { ok: true };
+}
+
+export async function removeFriend(local: LocalStore, personId: string): Promise<void> {
+  const person = await local.removePerson(personId);
+  if (!person?.linkedId || !supabase) return;
+  await supabase.from('friendships').delete().eq('user_id', signedIn()?.id ?? '').eq('friend_id', person.linkedId);
+  await loadCircle(local);
 }

@@ -27,14 +27,14 @@ npm run icons     # rebuild PWA icons from public/favicon.svg
 
 - **Sample and My budget** — Sample is the demo (Mika, Jo, Sam, Lou, Rin). It is labeled Sample and does not change the real budget. My budget is the signed-in log. Signed out, a person can open Sample or sign in.
 - **Feed** — friends, receipt cards (photo or quick-log slip), private amounts, sticker reactions. Hold a sticker and drag it onto a photo. Tap one that’s already there to peel it off. The first time, the feed says how.
-- **Your face and your stickers** — tap your face in the friends row, or Edit your face in You. Hair, skin, accent, and display name. Add a sticker from a photo. Built-in stickers stay.
-- **Account** — sign up and log in, once a Supabase project is connected. Until then the screens explain that, and nothing on the phone is sent anywhere.
+- **Your face and your stickers** — after you sign in and pick a username, pocketlog asks for hair, colours, and a display name, and saves them on the account. Sample does not ask. Later, the face in My budget’s friends row and Edit your face in You open the same screen. Add a sticker from a photo. Built-in stickers stay.
+- **Account** — log in with email and password, or with Google, once a Supabase project is connected. Until then the screens explain that, and nothing on the phone is sent anywhere. A new account picks a unique username next, then the face, then lands in My budget.
 - **Opened post** — reactions, comments, and for your own posts a friend/owner preview plus the private toggle.
 - **Log** — the green + button. Photo from the camera or a file, or no photo. Amount, category, optional caption, private toggle, date.
 - **Stats, calendar, history, saved** — the money screens from the tracker prototype.
 - **Notices and you** — reminder voice, and the name, budget and reminder times. These two screens were not in the static prototypes.
 
-Sample keeps its own IndexedDB key (`sample`): demo friends, demo posts, and anything you change while Sample is on. My budget uses the `state` key and, once you are signed in, your account. Switching modes does not copy one into the other. On My budget, add a friend by username. Their shared posts show in the feed. A private amount stays private. Sample friends never become account friends.
+Sample keeps its own IndexedDB key (`sample`): demo friends, demo posts, and anything you change while Sample is on. It does not ask for a username or a face. My budget uses the `state` key and, once you are signed in, your account. Switching modes does not copy one into the other. On My budget, add a friend by name. The name stays in the row even when that person has no account. If the name is an existing username, that account is linked and their shared posts show in the feed. A private amount stays private. Sample friends never become account friends.
 
 ## Data layer
 
@@ -72,7 +72,7 @@ These steps match the current Supabase docs (password auth, redirect URLs, Sign 
    - Authorized redirect URI: the callback URL shown on the project’s [Google provider page](https://supabase.com/dashboard/project/_/auth/providers?provider=Google).
    - Scopes the docs require: `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`.
    - Put the client ID and client secret on that Google provider page. The secret stays in Google and in Supabase. Do not copy it into this repo.
-5. Restart `npm run dev` after saving `web/.env`. Sign up asks for email, username, and password. Log in asks for email or username, and password. Both screens have Continue with Google. Log out is on You.
+5. Restart `npm run dev` after saving `web/.env`. Sign up asks for email and password. Log in asks for email or username, and password. Both screens have Continue with Google. After a session exists, pocketlog asks for a username if you have not chosen one, then for a face. Log out is on You. A friend added by name is stored on your profile settings, so the row still shows them when `add_friend` is not available.
 
 The client uses the PKCE flow so the return URL is a `?code=` query on the page above, not a hash that would collide with `#/feed`.
 

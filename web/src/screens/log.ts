@@ -3,6 +3,7 @@ import { CATS, type CatKey } from '../data/types';
 import { dayKey, esc, money } from '../lib/format';
 import { sticker } from '../lib/stickers';
 import { shrinkImage } from '../lib/image';
+import { budgetLocked, currentMode } from '../data/mode';
 import { pointsFor, streak } from '../data/selectors';
 
 interface Draft { photo: Blob | null; preview: string; amount: string; item: string; cat: CatKey; caption: string; priv: boolean; date: string }
@@ -71,6 +72,7 @@ actions.logpriv = () => { syncNow(); keep(() => { d.priv = !d.priv; })(); };
 actions['logphoto-clear'] = () => { syncNow(); keep(() => { d.photo = null; d.preview = ''; })(); };
 
 export async function submitLog() {
+  if (budgetLocked() || (currentMode() === 'budget' && store.isDemo())) return;
   syncNow();
   if (!valid()) return;
   const cents = Math.round(parseFloat(d.amount.replace(',', '.')) * 100);
