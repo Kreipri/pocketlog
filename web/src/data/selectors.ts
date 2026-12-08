@@ -1,7 +1,7 @@
 import type { DataStore } from './store';
 import type { CatKey, Notice, Post, ReminderSettings } from './types';
 import { addDays, dayKey, daysInMonth, monthKey, money } from '../lib/format';
-import { STICKERS } from '../lib/stickers';
+
 
 export const myPosts = (s: DataStore) => s.posts().filter(p => p.userId === 'me');
 export const todayKey = (s: DataStore) => dayKey(s.now());
@@ -104,7 +104,7 @@ export function notices(s: DataStore): Notice[] {
   const now = s.now(), today = todayKey(s);
   const mine = myPosts(s);
   for (const p of mine.slice(0, 12)) {
-    for (const r of p.reactions) if (r.userId !== 'me') out.push({ id: `r-${p.id}-${r.userId}-${r.sticker}`, at: r.at, emoji: '✿', postId: p.id, text: `${s.userName(r.userId)} stuck a “${STICKERS[r.sticker].label}” on your ${p.item.toLowerCase()}` });
+    for (const r of p.reactions) if (r.userId !== 'me') out.push({ id: `r-${p.id}-${r.userId}-${r.sticker}`, at: r.at, emoji: '✿', postId: p.id, text: `${s.userName(r.userId)} stuck a “${s.stickerName(r.sticker)}” on your ${p.item.toLowerCase()}` });
     for (const c of p.comments) if (c.userId !== 'me') out.push({ id: c.id, at: c.at, emoji: '💬', postId: p.id, text: `${s.userName(c.userId)} commented on your ${p.item.toLowerCase()}` });
   }
   const sk = streak(s);

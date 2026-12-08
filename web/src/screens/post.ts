@@ -1,8 +1,8 @@
 import { actions, back, hooks, store, type Screen } from '../app';
 import { avatar } from '../lib/avatars';
 import { esc, ago } from '../lib/format';
-import { ICON, receiptCard } from '../ui';
-import { STICKERS, STICKER_KEYS, sticker } from '../lib/stickers';
+import { ICON, receiptCard, stickerButtons } from '../ui';
+import { renderSticker } from '../lib/stickers';
 import { lastPop, setPop } from './feed';
 import { pointsFor } from '../data/selectors';
 
@@ -33,7 +33,6 @@ export function postScreen(id: string): Screen {
   const p = store.post(id);
   if (!p) return { html: `<div class="back"><button class="ib" data-act="back" aria-label="Back">${ICON.back}</button>Post</div><div class="empty">this receipt is gone ✿</div>`, bare: true };
   const mine = p.userId === 'me';
-  const mineSet = new Set(p.reactions.filter(r => r.userId === 'me').map(r => r.sticker));
   const pop = lastPop?.id === id ? lastPop.k : null;
   setPop(null);
   const title = mine ? 'Your post' : `${esc(store.userName(p.userId))}’s post`;
@@ -42,8 +41,8 @@ export function postScreen(id: string): Screen {
     <div class="row-sw"><div>Hide amount from friends<small>Friends see “🔒 private” instead of the number.</small></div><button class="sw" role="switch" aria-checked="${p.private}" aria-label="Hide amount from friends" data-act="setprivate"></button></div>
     <div class="lbl">+${pointsFor(p)} points earned</div>
     <button class="linkbtn" data-act="delete">${armId === p.id ? 'Tap again to delete' : 'Delete this receipt'}</button></div>` : '';
-  const tray = `<div class="tray"><h4>stick a reaction</h4><div class="row">${STICKER_KEYS.map(k => `<button data-act="react" data-id="${p.id}" data-k="${k}" class="${mineSet.has(k) ? 'mine' : ''}" aria-pressed="${mineSet.has(k)}">${sticker(k)}${STICKERS[k].label}</button>`).join('')}</div></div>`;
-  const rx = p.reactions.map(r => `<span>${avatar(r.userId, '')}${r.userId === 'me' ? 'You' : esc(store.userName(r.userId))}${sticker(r.sticker, 's')}</span>`).join('');
+  const tray = `<div class="tray"><h4>stick a reaction</h4><p class="draghint">Drag one onto the photo. Tap a sticker that’s already there to peel it off.</p><div class="row">${stickerButtons(p.id, true)}</div></div>`;
+  const rx = p.reactions.map(r => `<span>${avatar(r.userId, '')}${r.userId === 'me' ? 'You' : esc(store.userName(r.userId))}${renderSticker(r.sticker, 's')}</span>`).join('');
   const cms = p.comments.map(c => `<div class="c">${avatar(c.userId, '')}<div class="b"><b>${c.userId === 'me' ? 'You' : esc(store.userName(c.userId))}</b>${esc(c.text)}<small>${ago(c.at, store.now().getTime())}</small></div></div>`).join('');
   const html = `<div class="back"><button class="ib" data-act="back" aria-label="Back">${ICON.back}</button>${title}<span class="meta">${meta}</span></div>
     ${receiptCard(p, { open: true, asFriend: mine ? asFriend : false, pop })}${owner}${tray}

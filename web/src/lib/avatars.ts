@@ -1,5 +1,6 @@
 // Illustrated avatars, ported from the design prototype.
-export interface Look { bg: string; skin: string; hair: string; style: 'bun' | 'bob' | 'curly' | 'beanie' | 'short' | 'pigtails'; acc: string }
+export type HairStyle = 'bun' | 'bob' | 'curly' | 'beanie' | 'short' | 'pigtails';
+export interface Look { bg: string; skin: string; hair: string; style: HairStyle; acc: string }
 
 export const LOOKS: Record<string, Look> = {
   me: { bg: '#FFD84D', skin: '#F6C7A6', hair: '#3B2A22', style: 'bun', acc: '#FF8FB1' },
@@ -10,8 +11,17 @@ export const LOOKS: Record<string, Look> = {
   rin: { bg: '#FFB38A', skin: '#F1C9A5', hair: '#5B3F8F', style: 'pigtails', acc: '#FFD84D' },
 };
 
-export function avatar(userId: string, cls = 'av'): string {
-  const p = LOOKS[userId] ?? LOOKS.me;
+export const HAIR_STYLES: HairStyle[] = ['bun', 'bob', 'curly', 'beanie', 'short', 'pigtails'];
+export const DEFAULT_LOOK: Look = { ...LOOKS.me };
+export const SKIN_TONES = [...new Set(Object.values(LOOKS).map(l => l.skin))];
+export const HAIR_COLOURS = [...new Set(Object.values(LOOKS).map(l => l.hair))];
+export const ACCENT_COLOURS = [...new Set(Object.values(LOOKS).map(l => l.acc))];
+
+let meLook: Look = { ...DEFAULT_LOOK };
+export function setMeLook(look?: Partial<Look> | null) { meLook = { ...DEFAULT_LOOK, ...(look ?? {}) }; }
+export function currentMeLook(): Look { return meLook; }
+
+export function renderLook(p: Look, cls = 'av'): string {
   let back = '', front = '', top = '';
   if (p.style === 'bob') { back = `<path d="M8 23Q8 8 20 8Q32 8 32 23V31H8Z" fill="${p.hair}"/>`; front = `<path d="M9 21Q10 10 20 10Q30 10 31 21Q26 15.5 21 16.5Q14 15 9 21Z" fill="${p.hair}"/>`; }
   if (p.style === 'bun') { top = `<circle cx="20" cy="8.5" r="5" fill="${p.hair}"/><circle cx="24" cy="6" r="1.8" fill="${p.acc}"/>`; front = `<path d="M9 22Q9 11 20 11Q31 11 31 22Q27 15.5 20 15.5Q13 15.5 9 22Z" fill="${p.hair}"/>`; }
@@ -19,5 +29,10 @@ export function avatar(userId: string, cls = 'av'): string {
   if (p.style === 'beanie') { front = `<path d="M8.5 21Q8.5 7 20 7Q31.5 7 31.5 21Z" fill="${p.acc}"/><rect x="8" y="18" width="24" height="4.5" rx="2.2" fill="#147A58"/><circle cx="20" cy="6" r="3.2" fill="#fff"/>`; }
   if (p.style === 'short') { front = `<path d="M9 20Q9.5 9.5 20 9.5Q30.5 9.5 31 20Q29 14 23 14Q19 16 15 14Q11 15 9 20Z" fill="${p.hair}"/>`; }
   if (p.style === 'pigtails') { back = `<circle cx="7.5" cy="24" r="4.5" fill="${p.hair}"/><circle cx="32.5" cy="24" r="4.5" fill="${p.hair}"/>`; front = `<path d="M9 21Q9 10 20 10Q31 10 31 21Q24 13 20 17Q16 13 9 21Z" fill="${p.hair}"/><circle cx="9" cy="19.5" r="1.8" fill="${p.acc}"/><circle cx="31" cy="19.5" r="1.8" fill="${p.acc}"/>`; }
-  return `<svg class="${cls}" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="${p.bg}"/>${back}<path d="M12 40Q12 32 20 32Q28 32 28 40Z" fill="#fff" opacity=".85"/><circle cx="20" cy="22.5" r="10.5" fill="${p.skin}"/>${top}${front}<circle cx="16.3" cy="23.5" r="1.3" fill="#1D2B24"/><circle cx="23.7" cy="23.5" r="1.3" fill="#1D2B24"/><ellipse cx="13.6" cy="26.6" rx="2" ry="1.2" fill="#FF7A9C" opacity=".55"/><ellipse cx="26.4" cy="26.6" rx="2" ry="1.2" fill="#FF7A9C" opacity=".55"/><path d="M18 27.6Q20 29.6 22 27.6" fill="none" stroke="#1D2B24" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+  return `<svg class="${cls}" viewBox="0 0 40 40" aria-hidden="true" data-style="${p.style}" data-skin="${p.skin}" data-hair="${p.hair}" data-acc="${p.acc}"><circle cx="20" cy="20" r="20" fill="${p.bg}"/>${back}<path d="M12 40Q12 32 20 32Q28 32 28 40Z" fill="#fff" opacity=".85"/><circle cx="20" cy="22.5" r="10.5" fill="${p.skin}"/>${top}${front}<circle cx="16.3" cy="23.5" r="1.3" fill="#1D2B24"/><circle cx="23.7" cy="23.5" r="1.3" fill="#1D2B24"/><ellipse cx="13.6" cy="26.6" rx="2" ry="1.2" fill="#FF7A9C" opacity=".55"/><ellipse cx="26.4" cy="26.6" rx="2" ry="1.2" fill="#FF7A9C" opacity=".55"/><path d="M18 27.6Q20 29.6 22 27.6" fill="none" stroke="#1D2B24" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+}
+
+export function avatar(userId: string, cls = 'av'): string {
+  const p = userId === 'me' ? meLook : (LOOKS[userId] ?? DEFAULT_LOOK);
+  return renderLook(p, cls);
 }
