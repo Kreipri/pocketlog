@@ -4,11 +4,9 @@ import { logoIcon, WORDMARK } from '../lib/logo';
 import { dayLabel, esc, money, addDays } from '../lib/format';
 import { notices, todayKey } from '../data/selectors';
 import { ICON, receiptCard } from '../ui';
-import type { StickerKey } from '../lib/stickers';
-
 let filter: string | null = null;
 let trayId: string | null = null;
-export let lastPop: { id: string; k: StickerKey } | null = null;
+export let lastPop: { id: string; k: string } | null = null;
 export const setPop = (v: typeof lastPop) => { lastPop = v; };
 const DAYS_SHOWN = 6;
 
@@ -16,7 +14,9 @@ actions.filter = el => { const id = el.dataset.id!; void store.setFlag('seen:' +
 actions.tray = el => { trayId = trayId === el.dataset.id ? null : el.dataset.id!; hooks.rerender(); };
 actions.clearfilter = () => { filter = null; hooks.rerender(); };
 actions.react = el => {
-  const id = el.dataset.id!, k = el.dataset.k as StickerKey;
+  if (el.dataset.suppress) { delete el.dataset.suppress; return; }
+  const id = el.dataset.id!, k = el.dataset.k ?? '';
+  if (!k) return;
   const had = store.post(id)?.reactions.some(r => r.userId === 'me' && r.sticker === k);
   lastPop = had ? null : { id, k };
   void store.toggleReaction(id, k);
@@ -28,7 +28,7 @@ export function feedScreen(): Screen {
   const posts = store.posts().filter(p => p.date >= cutoff && (!filter || p.userId === filter));
   const seenAt = (id: string) => store.getFlag('seen:' + id);
   const friends = store.users().filter(u => !u.isMe);
-  const crew = `<div class="crew" role="list"><button class="mate" data-go="#/log" aria-label="Log a spend" role="listitem"><div class="ring seen">${avatar('me', '')}<span class="add">+</span></div>You</button>${friends.map(f => {
+  const crew = `<div class="crew" role="list"><button class="mate" data-go="#/log" aria-label="Log a spend" role="listitem"><div class="ring seen">${avatar('me', '')}<span class="add">+</span></div>${esc(store.me().name)}</button>${friends.map(f => {
     const latest = store.posts().find(p => p.userId === f.id);
     const fresh = latest && Date.now() - +new Date(latest.loggedAt) < 36e5 * 24 && (!seenAt(f.id) || seenAt(f.id)! < latest.loggedAt);
     return `<button class="mate ${filter === f.id ? 'on' : ''}" data-act="filter" data-id="${f.id}" role="listitem" aria-pressed="${filter === f.id}"><div class="ring ${fresh ? '' : 'seen'}">${avatar(f.id, '')}</div>${esc(f.name)}</button>`;

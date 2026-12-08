@@ -1,4 +1,4 @@
-import type { StickerKey } from '../lib/stickers';
+import type { Look } from '../lib/avatars';
 
 export type CatKey = 'food' | 'cafe' | 'groc' | 'trans' | 'treat';
 export const CATS: { k: CatKey; n: string; c: string }[] = [
@@ -11,6 +11,11 @@ export const CATS: { k: CatKey; n: string; c: string }[] = [
 export const CAT = Object.fromEntries(CATS.map(c => [c.k, c])) as Record<CatKey, (typeof CATS)[number]>;
 
 export interface User { id: string; name: string; isMe?: boolean }
+
+/** A face the signed-in person, or the local you, can change. Colours come from the drawn set. */
+export type AvatarLook = Look;
+
+export interface CustomSticker { id: string; name: string }
 
 /** A spend. `photo` is 'seed:<name>' (bundled sample photo) or 'idb:<id>' (user photo stored on this device). */
 export interface Entry {
@@ -25,7 +30,15 @@ export interface Entry {
   photo?: string;
   private: boolean;   // amount hidden from friends
 }
-export interface Reaction { userId: string; sticker: StickerKey; at: string }
+export interface Reaction {
+  userId: string;
+  sticker: string;
+  at: string;
+  /** Center of the sticker, as a percentage of the photo. Missing on friends' sample reactions. */
+  x?: number;
+  y?: number;
+  tilt?: number;
+}
 export interface Comment { id: string; userId: string; text: string; at: string }
 export interface Post extends Entry { reactions: Reaction[]; comments: Comment[] }
 
@@ -38,6 +51,6 @@ export interface ReminderSettings {
   useLearned: boolean; // follow the times you usually log at
   enabled: Record<'breakfast' | 'lunch' | 'shopping' | 'dinner' | 'wrap', boolean>;
 }
-export interface Settings { name: string; budgetCents: number; reminders: ReminderSettings }
+export interface Settings { name: string; budgetCents: number; reminders: ReminderSettings; look: AvatarLook }
 
 export interface Notice { id: string; at: string; emoji: string; text: string; postId?: string }

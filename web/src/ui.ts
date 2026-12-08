@@ -1,6 +1,6 @@
 import { store } from './app';
 import { avatar } from './lib/avatars';
-import { sticker, STICKER_KEYS, STICKERS, SPOTS, type StickerKey } from './lib/stickers';
+import { defaultSpot, renderSticker, STICKER_KEYS, stickerName } from './lib/stickers';
 import { CAT, type Post } from './data/types';
 import { ago, esc, money, receiptDate, num } from './lib/format';
 
@@ -28,13 +28,47 @@ export const monthNav = (label: string, prevOff: boolean, nextOff: boolean) =>
   `<div class="month">${label}<button data-act="month" data-d="-1" aria-label="Previous month" ${prevOff ? 'disabled' : ''}>‹</button><button data-act="month" data-d="1" aria-label="Next month" ${nextOff ? 'disabled' : ''}>›</button></div>`;
 
 /** reactions grouped by sticker, most used first */
-export function reactionCounts(p: Post): [StickerKey, number][] {
-  const m = new Map<StickerKey, number>();
+export function reactionCounts(p: Post): [string, number][] {
+  const m = new Map<string, number>();
   for (const r of p.reactions) m.set(r.sticker, (m.get(r.sticker) ?? 0) + 1);
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
 
-export interface CardOpts { open?: boolean; asFriend?: boolean; miniTray?: boolean; pop?: StickerKey | null; link?: boolean }
+export interface CardOpts { open?: boolean; asFriend?: boolean; miniTray?: boolean; pop?: string | null; link?: boolean }
+
+/** Tray buttons: built-ins, your stickers, and a control to add one. Drag starts from data-sticker-src. */
+export function stickerButtons(postId: string, withLabels: boolean): string {
+  const mine = new Set((store.post(postId)?.reactions ?? []).filter(r => r.userId === 'me').map(r => r.sticker));
+  const btn = (id: string, label: string) => {
+    const on = mine.has(id);
+    return `<button type="button" data-act="react" data-sticker-src="1" data-id="${esc(postId)}" data-k="${esc(id)}" class="${on ? 'mine' : ''}" aria-pressed="${on}" aria-label="${esc(label)}">${renderSticker(id)}${withLabels ? esc(label) : ''}</button>`;
+  };
+  const built = STICKER_KEYS.map(k => btn(k, stickerName(k))).join('');
+  const custom = store.customStickers().map(s => btn(s.id, s.name)).join('');
+  const add = `<label class="addstk" data-stop aria-label="Add your own sticker">${withLabels ? 'yours' : '+'}<input type="file" accept="image/*" data-act="addsticker"></label>`;
+  return built + custom + add;
+}
+
+function stuckMarkup(p: Post, pop: string | null): string {
+  const mine = p.reactions.filter(r => r.userId === 'me');
+  const mineIds = new Set(mine.map(r => r.sticker));
+  const others: string[] = [];
+  for (const r of p.reactions) {
+    if (r.userId === 'me' || mineIds.has(r.sticker) || others.includes(r.sticker)) continue;
+    others.push(r.sticker);
+  }
+  const bits: string[] = [];
+  for (const id of others.slice(0, 3)) {
+    const spot = defaultSpot(id);
+    bits.push(`<div class="stuck${pop === id ? ' pop' : ''}" style="--x:${spot.x}%;--y:${spot.y}%;--r:${spot.tilt}deg">${renderSticker(id)}</div>`);
+  }
+  for (const r of mine) {
+    const fallback = defaultSpot(r.sticker);
+    const x = r.x ?? fallback.x, y = r.y ?? fallback.y, tilt = r.tilt ?? fallback.tilt;
+    bits.push(`<div class="stuck mine${pop === r.sticker ? ' pop' : ''}" data-post="${esc(p.id)}" data-k="${esc(r.sticker)}" role="button" tabindex="0" aria-label="${esc(store.stickerName(r.sticker))}, drag to move, tap to peel it off" style="--x:${x}%;--y:${y}%;--r:${tilt}deg">${renderSticker(r.sticker)}</div>`);
+  }
+  return bits.join('');
+}
 
 /** A tappable row used by history and the calendar day list. */
 export function entryRow(p: Post): string {
@@ -70,25 +104,23 @@ export function receiptCard(p: Post, o: CardOpts = {}): string {
   const visible = !p.private || (isMine && !o.asFriend);
   const ownerNote = isMine && p.private && !o.asFriend;
   const counts = reactionCounts(p);
-  const mineSet = new Set(p.reactions.filter(r => r.userId === 'me').map(r => r.sticker));
   const amt = visible ? `$${num(p.cents)}` : '<span class="priv">🔒 private</span>';
   const name = isMine ? 'You' : store.userName(p.userId);
   const open = `data-go="#/post/${p.id}"`;
   const head = `<div class="who">${avatar(p.userId)}<div><div class="nm">${esc(name)}</div><div class="tm">${ago(p.loggedAt, store.now().getTime())}</div></div>${o.open ? '' : `<button class="more" ${open} aria-label="Open post">···</button>`}</div>`;
   const lines = `<div class="ln"><span class="item">${esc(p.item)}</span><span class="dots"></span><b>${amt}</b></div><div class="ln s"><span>${CAT[p.category].n.toUpperCase()}</span><span class="dots"></span><span>${receiptDate(p.date)}</span></div>${ownerNote ? '<div class="only">🔒 only you see it</div>' : ''}`;
   const cap = p.caption ? `<div class="cap">${esc(p.caption)}</div>` : '';
-  const pills = counts.slice(0, 3).map(([k, n]) => `<span class="pill" title="${STICKERS[k].label}">${sticker(k)}${n}</span>`).join('');
+  const pills = counts.slice(0, 3).map(([k, n]) => `<span class="pill" title="${esc(store.stickerName(k))}">${renderSticker(k)}${n}</span>`).join('');
   const bar = `<div class="bar">${pills}${o.open ? '' : `<button class="cm" ${open} aria-label="${p.comments.length} comments">💬 ${p.comments.length}</button><button class="addst" data-act="tray" data-id="${p.id}" aria-label="Add a sticker">+ sticker</button>`}</div>`;
-  const mini = o.miniTray ? `<div class="minitray">${STICKER_KEYS.map(k => `<button data-act="react" data-id="${p.id}" data-k="${k}" class="${mineSet.has(k) ? 'mine' : ''}" aria-label="${STICKERS[k].label}" aria-pressed="${mineSet.has(k)}">${sticker(k)}</button>`).join('')}</div>` : '';
+  const mini = o.miniTray ? `<div class="minitray">${stickerButtons(p.id, false)}</div>` : '';
 
   const go = o.open ? '' : ` data-go="#/post/${p.id}" role="link" tabindex="0"`;
   if (!p.photo) {
     const big = visible ? `$${num(p.cents)}` : '<span class="priv">🔒 private</span>';
     return `<article class="post"${go}><div class="rc slipc" style="--n:42%;border-radius:18px 18px 0 0">${head}<div class="tt">— QUICK LOG —</div><div class="big">${big}</div><div class="cut"></div>${lines}${cap}<div class="barcode" aria-hidden="true"></div>${bar}${mini}</div><div class="zz"></div></article>`;
   }
-  // stickers stuck on the photo: top 3 kinds, tilt allowed (stickers only)
-  const stuck = counts.slice(0, 3).map(([k]) => { const [x, y, r] = SPOTS[k]; return `<div class="stuck ${o.pop === k ? 'pop' : ''}" style="left:${x}%;top:${y}%;--r:${r}deg;transform:rotate(${r}deg)">${sticker(k)}</div>`; }).join('');
-  return `<article class="post"${go}><div class="rc">${head}<div class="ph"><img src="${store.photoUrl(p.photo) ?? ''}" alt="${esc(p.item)}" loading="lazy">${stuck}</div><div class="cut"></div>${lines}${cap}${bar}${mini}</div></article>`;
+  const stuck = stuckMarkup(p, o.pop ?? null);
+  return `<article class="post"${go}><div class="rc">${head}<div class="ph" data-post="${esc(p.id)}"><img src="${store.photoUrl(p.photo) ?? ''}" alt="${esc(p.item)}" loading="lazy">${stuck}</div><div class="cut"></div>${lines}${cap}${bar}${mini}</div></article>`;
 }
 
 /** compact "who did what" money text used in lists */

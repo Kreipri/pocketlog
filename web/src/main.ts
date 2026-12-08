@@ -9,10 +9,14 @@ import '@fontsource/gluten/latin-900.css';
 import './styles.css';
 
 import { actions, hooks, nav, scroll, setStore, store, type Screen } from './app';
+import { attachAccount, attachedUser, detachAccount } from './data/account';
 import { LocalStore } from './data/localStore';
 import { reminderMessage, reminderTimes, todayKey } from './data/selectors';
+import { setMeLook } from './lib/avatars';
+import { supabase, takeAuthError } from './lib/auth';
+import { bindStickerDrag, takeSwallowClick } from './lib/drag';
 import { esc } from './lib/format';
-import { sticker } from './lib/stickers';
+import { setCustomStickers, sticker } from './lib/stickers';
 import { tabbar } from './ui';
 import { feedScreen } from './screens/feed';
 import { historyScreen } from './screens/history';
@@ -21,6 +25,7 @@ import { notificationsScreen } from './screens/notifications';
 import { postScreen } from './screens/post';
 import { calendarScreen } from './screens/calendar';
 import { submitDeposit, submitGoal, savingsScreen } from './screens/savings';
+import { loginScreen, signupScreen } from './screens/auth';
 import { settingsScreen } from './screens/settings';
 import { statsScreen } from './screens/stats';
 
@@ -66,6 +71,8 @@ function screenFor(name: string, id?: string): Screen {
     case 'saved': return savingsScreen();
     case 'history': return historyScreen();
     case 'settings': return settingsScreen();
+    case 'login': return loginScreen();
+    case 'signup': return signupScreen();
     case 'notifications': return notificationsScreen();
     case 'post': return postScreen(id ?? '');
     case 'feed': return feedScreen();
@@ -87,6 +94,8 @@ function paint(focus: boolean) {
   const logging = hash === '#/log';
   const shown = logging ? behind : hash;
   const route = parse(shown);
+  setMeLook(store.settings().look);
+  setCustomStickers(store.customStickers().map(s => ({ id: s.id, name: s.name, url: store.customStickerUrl(s.id) })));
   const scr = screenFor(route.name, route.id);
   const key = `${route.name}:${route.id ?? ''}`;
   const prev = stage.querySelector('.scroll');
@@ -98,6 +107,7 @@ function paint(focus: boolean) {
   const next = stage.querySelector<HTMLElement>('.scroll');
   if (next) next.scrollTop = scrollPos.get(key) ?? 0;
   scr.after?.(stage);
+  bindStickerDrag(stage);
   document.title = route.name === 'feed' ? 'pocketlog' : `${route.name} · pocketlog`;
   if (focus) {
     const head = stage.querySelector<HTMLElement>('h2, .back');
@@ -114,7 +124,10 @@ function sync(focus: boolean) {
 }
 
 app.addEventListener('click', e => {
-  const hit = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-act],[data-go]');
+  const target = e.target as HTMLElement | null;
+  if (target?.closest('[data-stop]')) return;
+  if (takeSwallowClick()) { e.preventDefault(); e.stopPropagation(); return; }
+  const hit = target?.closest<HTMLElement>('[data-act],[data-go]');
   if (!hit) return;
   const tag = hit.tagName;
   if (hit.dataset.act && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
@@ -140,6 +153,8 @@ app.addEventListener('submit', e => {
   if (!form) return;
   e.preventDefault();
   if (form.dataset.form === 'log') void submitLog();
+  else if (form.dataset.form === 'signup') void actions.signup?.(form, e);
+  else if (form.dataset.form === 'login') void actions.login?.(form, e);
   else if (form.dataset.form === 'comment') actions.comment?.(form, e);
   else if (form.dataset.form === 'deposit') void submitDeposit();
   else if (form.dataset.form === 'goal') void submitGoal();
@@ -183,7 +198,23 @@ async function boot() {
     return;
   }
   local.subscribe(() => paint(false));
+  const authProblem = takeAuthError();
+  if (supabase) {
+    const fail = () => hooks.toast(`<div>Saved on this phone. Couldn’t reach your account.</div>`);
+    supabase.auth.onAuthStateChange((event, session) => {
+      if (!session || event === 'SIGNED_OUT') {
+        if (event === 'SIGNED_OUT') { detachAccount(local); hooks.rerender(); }
+        return;
+      }
+      if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') return;
+      if (attachedUser() === session.user.id && event !== 'SIGNED_IN') return;
+      window.setTimeout(() => {
+        void attachAccount(local, session, fail).then(() => hooks.rerender());
+      }, 0);
+    });
+  }
   if (!location.hash) history.replaceState(null, '', '#/feed');
+  if (authProblem) hooks.toast(`<div>${esc(authProblem)}</div>`);
   window.addEventListener('hashchange', () => { nav.count++; sync(true); });
   sync(true);
   window.setInterval(checkReminders, 20000);
