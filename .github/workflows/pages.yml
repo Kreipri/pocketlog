@@ -29,11 +29,11 @@ jobs:
       - run: npm run build
         working-directory: web
         env:
-          # Optional. Empty until the owner adds repository variables.
-          # The anon key is public by design. Do not echo these, and never
-          # put a service-role key or a Google client secret in this workflow.
+          # The URL is a repository variable. The publishable key is a
+          # repository secret. Do not echo either, and never put a
+          # service-role key or a Google client secret in this workflow.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist

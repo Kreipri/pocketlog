@@ -45,7 +45,7 @@ Sign-up and log-in render either way. With no `VITE_SUPABASE_URL` or `VITE_SUPAB
 
 The browser only receives the project URL and the anon key (the legacy anon JWT, or the newer publishable key). Copy them into `web/.env` for local dev, from `.env.example`. Never put a service-role key, a secret key (`sb_secret_...`), or a Google client secret in the repo, in `web/.env`, or in GitHub Actions.
 
-For the GitHub Pages build, the same two names can be repository variables (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). The workflow does not print them. Until those variables exist, the live site stays in the not-connected state.
+For the GitHub Pages build, `VITE_SUPABASE_URL` is a repository variable and `VITE_SUPABASE_ANON_KEY` is a repository secret. The workflow passes them into `npm run build` and does not print them. Until both are set, the live site stays in the not-connected state.
 
 ### What you paste
 
