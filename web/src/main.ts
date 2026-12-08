@@ -1,0 +1,192 @@
+import '@fontsource/azeret-mono/latin-500.css';
+import '@fontsource/azeret-mono/latin-600.css';
+import '@fontsource/hanken-grotesk/latin-400.css';
+import '@fontsource/hanken-grotesk/latin-500.css';
+import '@fontsource/hanken-grotesk/latin-600.css';
+import '@fontsource/shantell-sans/latin-400-italic.css';
+import '@fontsource/shantell-sans/latin-600-italic.css';
+import '@fontsource/gluten/latin-900.css';
+import './styles.css';
+
+import { actions, hooks, nav, scroll, setStore, store, type Screen } from './app';
+import { LocalStore } from './data/localStore';
+import { reminderMessage, reminderTimes, todayKey } from './data/selectors';
+import { esc } from './lib/format';
+import { sticker } from './lib/stickers';
+import { tabbar } from './ui';
+import { feedScreen } from './screens/feed';
+import { historyScreen } from './screens/history';
+import { openLog, submitLog } from './screens/log';
+import { notificationsScreen } from './screens/notifications';
+import { postScreen } from './screens/post';
+import { calendarScreen } from './screens/calendar';
+import { submitDeposit, submitGoal, savingsScreen } from './screens/savings';
+import { settingsScreen } from './screens/settings';
+import { statsScreen } from './screens/stats';
+
+const app = document.getElementById('app')!;
+const stage = document.createElement('div');
+const overlay = document.createElement('div');
+const toast = document.createElement('div');
+stage.id = 'stage';
+overlay.id = 'overlay';
+toast.id = 'toast';
+app.append(stage, overlay, toast);
+
+let sheetHtml: string | null = null;
+let sheetFull = false;
+let toastTimer = 0;
+let behind = '#/feed';
+let lastKey = '';
+const scrollPos = new Map<string, number>();
+
+hooks.sheet = (html, full) => {
+  sheetHtml = html;
+  sheetFull = !!full;
+  paintSheet();
+};
+hooks.toast = html => {
+  toast.innerHTML = `<div class="toast" role="status">${html}</div>`;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => { toast.innerHTML = ''; }, 4600);
+};
+hooks.rerender = () => paint(false);
+actions.sheetclose = () => hooks.sheet(null);
+toast.addEventListener('click', () => { toast.innerHTML = ''; });
+
+function parse(hash: string): { name: string; id?: string } {
+  const parts = hash.replace(/^#\/?/, '').split('?')[0].split('/').filter(Boolean);
+  return { name: parts[0] || 'feed', id: parts[1] ? decodeURIComponent(parts[1]) : undefined };
+}
+
+function screenFor(name: string, id?: string): Screen {
+  switch (name) {
+    case 'stats': return statsScreen();
+    case 'calendar': return calendarScreen();
+    case 'saved': return savingsScreen();
+    case 'history': return historyScreen();
+    case 'settings': return settingsScreen();
+    case 'notifications': return notificationsScreen();
+    case 'post': return postScreen(id ?? '');
+    case 'feed': return feedScreen();
+    default: return {
+      html: `<div class="empty">that page isn’t here ✿</div><button class="more-btn" data-go="#/feed">back to the feed</button>`,
+      bare: true,
+    };
+  }
+}
+
+function paintSheet() {
+  if (!sheetHtml) { overlay.innerHTML = ''; return; }
+  const close = location.hash === '#/log' ? 'logclose' : 'sheetclose';
+  overlay.innerHTML = `<div class="sheet-bg" data-act="${close}"></div><div class="sheet ${sheetFull ? 'full' : ''}" role="dialog" aria-modal="true">${sheetHtml}</div>`;
+}
+
+function paint(focus: boolean) {
+  const hash = location.hash || '#/feed';
+  const logging = hash === '#/log';
+  const shown = logging ? behind : hash;
+  const route = parse(shown);
+  const scr = screenFor(route.name, route.id);
+  const key = `${route.name}:${route.id ?? ''}`;
+  const prev = stage.querySelector('.scroll');
+  if (scroll.top) { scroll.top = false; scrollPos.set(key, 0); }
+  else if (prev && lastKey) scrollPos.set(lastKey, prev.scrollTop);
+  lastKey = key;
+  const pad = scr.fixed || !scr.bare ? '' : ' nobar';
+  stage.innerHTML = `<div class="scroll${pad} screen-in" data-screen="${route.name}">${scr.html}</div>${scr.fixed ?? ''}${scr.bare ? '' : tabbar(scr.tab)}`;
+  const next = stage.querySelector<HTMLElement>('.scroll');
+  if (next) next.scrollTop = scrollPos.get(key) ?? 0;
+  scr.after?.(stage);
+  document.title = route.name === 'feed' ? 'pocketlog' : `${route.name} · pocketlog`;
+  if (focus) {
+    const head = stage.querySelector<HTMLElement>('h2, .back');
+    if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
+  }
+}
+
+function sync(focus: boolean) {
+  const hash = location.hash || '#/feed';
+  if (hash !== '#/log') behind = hash;
+  if (hash === '#/log') openLog();
+  else if (sheetHtml) hooks.sheet(null);
+  paint(focus);
+}
+
+app.addEventListener('click', e => {
+  const hit = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-act],[data-go]');
+  if (!hit) return;
+  const tag = hit.tagName;
+  if (hit.dataset.act && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+    e.preventDefault();
+    actions[hit.dataset.act]?.(hit, e);
+    return;
+  }
+  if (hit.dataset.go) {
+    e.preventDefault();
+    location.hash = hit.dataset.go;
+  }
+});
+app.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target as HTMLElement;
+  if (el.matches('article[data-go]') && el.dataset.go) {
+    e.preventDefault();
+    location.hash = el.dataset.go;
+  }
+});
+app.addEventListener('submit', e => {
+  const form = (e.target as HTMLElement).closest('form');
+  if (!form) return;
+  e.preventDefault();
+  if (form.dataset.form === 'log') void submitLog();
+  else if (form.dataset.form === 'comment') actions.comment?.(form, e);
+  else if (form.dataset.form === 'deposit') void submitDeposit();
+  else if (form.dataset.form === 'goal') void submitGoal();
+});
+app.addEventListener('change', e => {
+  const el = e.target as HTMLElement;
+  if (!el.dataset.act) return;
+  if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') actions[el.dataset.act]?.(el, e);
+});
+
+const REM_KEYS = ['breakfast', 'lunch', 'shopping', 'dinner', 'wrap'] as const;
+function checkReminders() {
+  if (!store.settings().reminders.on) return;
+  const times = reminderTimes(store);
+  const today = todayKey(store);
+  const now = store.now();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  let due: typeof REM_KEYS[number] | null = null;
+  for (const k of REM_KEYS) {
+    if (!times.enabled[k]) continue;
+    const [h, m] = times[k].split(':').map(Number);
+    const t = h * 60 + m;
+    if (mins >= t && mins <= t + 1 && store.getFlag(`rem:${today}:${k}`) !== '1') due = k;
+  }
+  if (!due) return;
+  void store.setFlag(`rem:${today}:${due}`, '1');
+  const text = reminderMessage(store, due);
+  hooks.toast(`${sticker('worth')}<div>${esc(text)}</div>`);
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try { new Notification('pocketlog', { body: text, icon: `${import.meta.env.BASE_URL}icon-192.png` }); } catch { /* the in-app toast already showed */ }
+  }
+}
+
+async function boot() {
+  stage.innerHTML = `<div class="scroll" data-screen="loading"><div class="empty">opening your pocketlog…</div></div>`;
+  const local = new LocalStore();
+  setStore(local);
+  try { await local.init(); }
+  catch {
+    stage.innerHTML = `<div class="scroll"><div class="empty">couldn’t open your log on this device ✿</div></div>`;
+    return;
+  }
+  local.subscribe(() => paint(false));
+  if (!location.hash) history.replaceState(null, '', '#/feed');
+  window.addEventListener('hashchange', () => { nav.count++; sync(true); });
+  sync(true);
+  window.setInterval(checkReminders, 20000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
+}
+void boot();
