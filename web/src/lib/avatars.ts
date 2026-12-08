@@ -13,6 +13,14 @@ export const LOOKS: Record<string, Look> = {
 
 export const HAIR_STYLES: HairStyle[] = ['bun', 'bob', 'curly', 'beanie', 'short', 'pigtails'];
 export const DEFAULT_LOOK: Look = { ...LOOKS.me };
+const OTHER_LOOKS = Object.entries(LOOKS).filter(([id]) => id !== 'me').map(([, look]) => look);
+
+/** A stable face for someone who has no saved look, so two names do not share one face. */
+export function hashedLook(id: string): Look {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) >>> 0;
+  return OTHER_LOOKS[h % OTHER_LOOKS.length] ?? DEFAULT_LOOK;
+}
 export const SKIN_TONES = [...new Set(Object.values(LOOKS).map(l => l.skin))];
 export const HAIR_COLOURS = [...new Set(Object.values(LOOKS).map(l => l.hair))];
 export const ACCENT_COLOURS = [...new Set(Object.values(LOOKS).map(l => l.acc))];
@@ -37,14 +45,6 @@ export function renderLook(p: Look, cls = 'av'): string {
   if (p.style === 'short') { front = `<path d="M9 20Q9.5 9.5 20 9.5Q30.5 9.5 31 20Q29 14 23 14Q19 16 15 14Q11 15 9 20Z" fill="${p.hair}"/>`; }
   if (p.style === 'pigtails') { back = `<circle cx="7.5" cy="24" r="4.5" fill="${p.hair}"/><circle cx="32.5" cy="24" r="4.5" fill="${p.hair}"/>`; front = `<path d="M9 21Q9 10 20 10Q31 10 31 21Q24 13 20 17Q16 13 9 21Z" fill="${p.hair}"/><circle cx="9" cy="19.5" r="1.8" fill="${p.acc}"/><circle cx="31" cy="19.5" r="1.8" fill="${p.acc}"/>`; }
   return `<svg class="${cls}" viewBox="0 0 40 40" aria-hidden="true" data-style="${p.style}" data-skin="${p.skin}" data-hair="${p.hair}" data-acc="${p.acc}"><circle cx="20" cy="20" r="20" fill="${p.bg}"/>${back}<path d="M12 40Q12 32 20 32Q28 32 28 40Z" fill="#fff" opacity=".85"/><circle cx="20" cy="22.5" r="10.5" fill="${p.skin}"/>${top}${front}<circle cx="16.3" cy="23.5" r="1.3" fill="#1D2B24"/><circle cx="23.7" cy="23.5" r="1.3" fill="#1D2B24"/><ellipse cx="13.6" cy="26.6" rx="2" ry="1.2" fill="#FF7A9C" opacity=".55"/><ellipse cx="26.4" cy="26.6" rx="2" ry="1.2" fill="#FF7A9C" opacity=".55"/><path d="M18 27.6Q20 29.6 22 27.6" fill="none" stroke="#1D2B24" stroke-width="1.2" stroke-linecap="round"/></svg>`;
-}
-
-const OTHER_LOOKS = Object.entries(LOOKS).filter(([id]) => id !== 'me').map(([, look]) => look);
-
-function hashedLook(id: string): Look {
-  let n = 0;
-  for (let i = 0; i < id.length; i++) n = (n + id.charCodeAt(i) * (i + 1)) % OTHER_LOOKS.length;
-  return OTHER_LOOKS[n] ?? DEFAULT_LOOK;
 }
 
 export function avatar(userId: string, cls = 'av'): string {

@@ -11,14 +11,19 @@ interface FriendRow {
   look: Partial<AvatarLook> | null;
 }
 
+function missing(message: string): boolean {
+  const m = message.toLowerCase();
+  return m.includes('could not find the function') || m.includes('schema cache') || m.includes('does not exist') || m.includes('friendships');
+}
+
 function asRows(data: unknown): FriendRow[] {
   if (!Array.isArray(data)) return [];
   return data.filter((row): row is FriendRow => !!row && typeof row === 'object' && typeof (row as FriendRow).id === 'string');
 }
 
-/** Load posts from linked accounts. Named friends stay in the row even when this is missing. */
+/** Load friends and the posts they have shared. A missing function leaves the row empty. */
 export async function loadCircle(local: LocalStore): Promise<void> {
-  if (!supabase || !signedIn() || local.isDemo()) {
+  if (!supabase || !signedIn()) {
     setFriendLooks([]);
     local.setCircle([], []);
     return;
@@ -71,38 +76,47 @@ export async function loadCircle(local: LocalStore): Promise<void> {
   local.setCircle(users, posts);
 }
 
-function cleanName(raw: string): string {
-  return raw.trim().replace(/^@/, '').replace(/\s+/g, ' ').slice(0, 24);
+function asFriend(data: unknown): FriendRow | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const row = data as FriendRow;
+  return typeof row.id === 'string' ? row : null;
 }
 
-/** A typed name joins the row immediately. A matching username is linked when that account exists. */
-export async function addFriend(raw: string, local: LocalStore): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (!signedIn() || local.isDemo()) return { ok: false, message: 'Sign in to add a friend.' };
-  const name = cleanName(raw);
-  if (!name) return { ok: false, message: 'Type a name.' };
-  if (local.people().some(p => p.name.toLowerCase() === name.toLowerCase())) return { ok: false, message: 'They’re already in the row.' };
-  const person = await local.addPerson(name);
-  if (!supabase || !/^[A-Za-z0-9_]{2,24}$/.test(name)) return { ok: true };
-  const res = await supabase.rpc('add_friend', { lookup: name });
-  if (res.error) {
-    if (res.error.message.toLowerCase().includes('that is you')) {
-      await local.removePerson(person.id);
+/** Keep the name even when no account matches. Link the account when one does. */
+export async function addFriend(local: LocalStore, raw: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!signedIn()) return { ok: false, message: 'Sign in to add a friend.' };
+  const made = await local.addPerson(raw);
+  if (!made.ok) return made;
+  const lookup = made.person.name;
+  if (!/^[A-Za-z0-9_]{2,24}$/.test(lookup) || !supabase) return { ok: true };
+  try {
+    const res = await supabase.rpc('add_friend', { lookup });
+    if (res.error) {
+      const message = res.error.message;
+      if (message.toLowerCase().includes('that is you')) {
+        await local.removePerson(made.person.id);
+        return { ok: false, message: 'That’s you.' };
+      }
+      if (missing(message) || res.error.code === 'PGRST202') return { ok: true };
+      return { ok: true };
+    }
+    const row = asFriend(res.data);
+    if (!row) return { ok: true };
+    if (row.id === signedIn()!.id) {
+      await local.removePerson(made.person.id);
       return { ok: false, message: 'That’s you.' };
     }
+    await local.linkPerson(made.person.id, row.id);
+    await loadCircle(local);
+    return { ok: true };
+  } catch {
     return { ok: true };
   }
-  const row = res.data && typeof res.data === 'object' ? res.data as Partial<FriendRow> : null;
-  if (!row?.id) return { ok: true };
-  if (row.id === signedIn()!.id) {
-    await local.removePerson(person.id);
-    return { ok: false, message: 'That’s you.' };
-  }
-  await local.linkPerson(person.id, row.id, name);
-  await loadCircle(local);
-  return { ok: true };
 }
 
-export async function unlinkFriend(linkedId: string): Promise<void> {
-  if (!supabase || !signedIn()) return;
-  await supabase.from('friendships').delete().eq('user_id', signedIn()!.id).eq('friend_id', linkedId);
+export async function removeFriend(local: LocalStore, personId: string): Promise<void> {
+  const person = await local.removePerson(personId);
+  if (!person?.linkedId || !supabase) return;
+  await supabase.from('friendships').delete().eq('user_id', signedIn()?.id ?? '').eq('friend_id', person.linkedId);
+  await loadCircle(local);
 }

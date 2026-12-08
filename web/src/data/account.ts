@@ -1,5 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
-import { setSignedIn, supabase } from '../lib/auth';
+import { metadataUsername, setSignedIn, setUsernameChosen, supabase, usernameIsChosen } from '../lib/auth';
 import { blobToDataUrl, dataUrlToBlob } from '../lib/image';
 import type { AvatarLook, Post, Reaction, Settings } from './types';
 import { LocalStore, type AccountSync, type RemoteBundle } from './localStore';
@@ -16,6 +16,16 @@ interface StickerRow { id: string; name: string; image: string }
 
 let attached = '';
 let pullGen = 0;
+let faceChosen = false;
+
+/** Username first, then the face, then the rest of My budget. Sample never asks. */
+export function setupStep(): 'username' | 'face' | 'ready' {
+  if (!usernameIsChosen()) return 'username';
+  if (!faceChosen) return 'face';
+  return 'ready';
+}
+
+export function markFaceChosen() { faceChosen = true; }
 
 function lookOf(raw: Partial<AvatarLook> | null): AvatarLook | null {
   if (!raw || typeof raw.style !== 'string') return null;
@@ -93,14 +103,16 @@ function syncFor(userId: string): AccountSync {
   const stamp = () => new Date().toISOString();
   return {
     async entry(p, photo) {
+      const photoData = photo ? await blobToDataUrl(photo) : null;
       const payload = { ...p, reactions: [], comments: [] };
-      const send = async (photoData: string | null) => {
-        const { error } = await sb.from('logs').upsert({ id: p.id, user_id: userId, payload, photo: photoData, updated_at: stamp() });
-        if (error) throw new Error(error.message);
-      };
-      if (!photo) { await send(null); return; }
-      try { await send(await blobToDataUrl(photo)); }
-      catch { await send(null); }
+      const row = { id: p.id, user_id: userId, payload, photo: photoData, updated_at: stamp() };
+      const first = await sb.from('logs').upsert(row);
+      if (first.error && photoData) {
+        const retry = await sb.from('logs').upsert({ ...row, photo: null });
+        if (retry.error) throw new Error(retry.error.message);
+        return;
+      }
+      if (first.error) throw new Error(first.error.message);
     },
     async deleteEntry(id) {
       const { error } = await sb.from('logs').delete().eq('id', id).eq('user_id', userId);
@@ -155,6 +167,8 @@ function syncFor(userId: string): AccountSync {
 export function detachAccount(local: LocalStore) {
   pullGen++;
   attached = '';
+  faceChosen = false;
+  setUsernameChosen(false);
   local.setSync(null);
   setSignedIn(null);
 }
@@ -166,11 +180,14 @@ export async function attachAccount(local: LocalStore, session: Session, onError
   const gen = ++pullGen;
   attached = userId;
   const email = session.user.email ?? '';
+  setUsernameChosen(!!metadataUsername(session.user.user_metadata));
+  faceChosen = false;
   setSignedIn({ id: userId, email, username: '' });
   try {
     const { bundle, username } = await loadBundle(userId);
     if (gen !== pullGen) return;
     setSignedIn({ id: userId, email, username: username || email.split('@')[0] || 'you' });
+    faceChosen = !!bundle.profile?.look?.style;
     const pending = await local.importAccount(bundle);
     if (gen !== pullGen) return;
     const sync = syncFor(userId);
@@ -183,6 +200,7 @@ export async function attachAccount(local: LocalStore, session: Session, onError
     ]);
   } catch {
     if (gen !== pullGen) return;
+    faceChosen = true;
     local.setSync(syncFor(userId), onError);
     onError();
   }

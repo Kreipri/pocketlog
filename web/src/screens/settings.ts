@@ -72,7 +72,10 @@ export function settingsScreen(): Screen {
   const s = store.settings();
   const r = s.reminders;
   const look = s.look;
-  const face = `<div class="you-face">${renderLook(look, 'big')}<div><p class="note" style="margin:0 0 8px">Hair, colours, and your display name.</p><a class="btn block" href="#/face">Edit your face</a></div></div>`;
+  const canEditFace = !store.isDemo() && !!signedIn();
+  const face = canEditFace
+    ? `<div class="you-face">${renderLook(look, 'big')}<div><p class="note" style="margin:0 0 8px">Hair, colours, and your display name.</p><a class="btn block" href="#/face">Edit your face</a></div></div>`
+    : '';
   const account = signedIn();
   const accountCard = `<div class="card set"><div class="ch-h"><h3>Account</h3></div>${account
     ? `<p class="note" style="margin:0 0 8px">Signed in as @${esc(account.username || 'you')}</p><button class="btn ghost block" type="button" data-act="logout">Log out</button>`

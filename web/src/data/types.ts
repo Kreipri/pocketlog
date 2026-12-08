@@ -10,7 +10,10 @@ export const CATS: { k: CatKey; n: string; c: string }[] = [
 ];
 export const CAT = Object.fromEntries(CATS.map(c => [c.k, c])) as Record<CatKey, (typeof CATS)[number]>;
 
-export interface User { id: string; name: string; isMe?: boolean }
+export interface User { id: string; name: string; isMe?: boolean; personId?: string }
+
+/** A friend kept on this account. `linkedId` is set when the name matches a real username. */
+export interface Person { id: string; name: string; linkedId?: string }
 
 /** A face the signed-in person, or the local you, can change. Colours come from the drawn set. */
 export type AvatarLook = Look;
@@ -51,9 +54,6 @@ export interface ReminderSettings {
   useLearned: boolean; // follow the times you usually log at
   enabled: Record<'breakfast' | 'lunch' | 'shopping' | 'dinner' | 'wrap', boolean>;
 }
-/** A friend the signed-in person added by name. `linkedId` is set when that name is an existing username. */
-export interface Person { id: string; name: string; linkedId?: string }
-
 export interface Settings { name: string; budgetCents: number; reminders: ReminderSettings; look: AvatarLook; people: Person[] }
 
 export interface Notice { id: string; at: string; emoji: string; text: string; postId?: string }

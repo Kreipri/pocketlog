@@ -1,4 +1,4 @@
-import { actions, go, hooks, type Screen } from '../app';
+import { actions, hooks, type Screen } from '../app';
 import { ICON } from '../ui';
 import { logoIcon, WORDMARK } from '../lib/logo';
 import {
@@ -7,7 +7,7 @@ import {
 
 function note(): string {
   return authConfigured
-    ? 'Email and Google use your Supabase project. A username is unique on that project.'
+    ? 'Email and Google sign you in. Then you pick a username, then your face.'
     : NOT_CONNECTED;
 }
 
@@ -32,7 +32,7 @@ function showError(message: string) {
 
 function fields(form: HTMLFormElement) {
   const value = (name: string) => (form.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value ?? '');
-  return { email: value('email'), username: value('username'), id: value('id'), password: value('password') };
+  return { email: value('email'), id: value('id'), password: value('password') };
 }
 
 actions.signup = async (_el, ev) => {
@@ -42,11 +42,10 @@ actions.signup = async (_el, ev) => {
   const btn = form.querySelector<HTMLButtonElement>('button[type=submit]');
   if (btn) btn.disabled = true;
   const f = fields(form);
-  const res = await signUpWithEmail(f.email, f.username, f.password);
+  const res = await signUpWithEmail(f.email, f.password);
   if (btn) btn.disabled = false;
   if (!res.ok) { showError(res.message); return; }
   if (res.pendingEmail) { showError('Check your email to confirm, then log in.'); return; }
-  go('#/feed');
 };
 
 actions.login = async (_el, ev) => {
@@ -59,7 +58,6 @@ actions.login = async (_el, ev) => {
   const res = await signInWithEmail(f.id, f.password);
   if (btn) btn.disabled = false;
   if (!res.ok) { showError(res.message); return; }
-  go('#/feed');
 };
 
 actions.google = async el => {
@@ -74,7 +72,6 @@ export function signupScreen(): Screen {
   if (signedIn()) return { html: `<div class="empty">you’re signed in ✿</div><button class="more-btn" data-go="#/feed">back to the feed</button>`, bare: true };
   const body = `<form data-form="signup" novalidate>
     <div class="field"><label for="su-email">Email</label><input class="inp" id="su-email" name="email" type="email" autocomplete="email" inputmode="email" required></div>
-    <div class="field"><label for="su-user">Username</label><input class="inp" id="su-user" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="24" required></div>
     <div class="field"><label for="su-pass">Password</label><input class="inp" id="su-pass" name="password" type="password" autocomplete="new-password" minlength="6" required></div>
     <button class="btn block" type="submit">Create account</button>
   </form>`;

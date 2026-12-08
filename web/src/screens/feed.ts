@@ -3,7 +3,7 @@ import { avatar } from '../lib/avatars';
 import { logoIcon, WORDMARK } from '../lib/logo';
 import { dayLabel, esc, money, addDays } from '../lib/format';
 import { notices, todayKey } from '../data/selectors';
-import { addFriend, unlinkFriend } from '../data/friends';
+import { addFriend, removeFriend } from '../data/friends';
 import { currentMode, setMode } from '../data/mode';
 import { LocalStore } from '../data/localStore';
 import { signedIn } from '../lib/auth';
@@ -41,20 +41,17 @@ actions.clearfilter = () => { filter = null; hooks.rerender(); };
 actions.mode = el => { filter = null; trayId = null; setMode(el.dataset.mode ?? ''); };
 actions.addfriend = (el, ev) => {
   const form = (ev.target as HTMLElement | null)?.closest('form') ?? el.closest('form');
-  const input = form?.querySelector<HTMLInputElement>('input[name="name"]');
+  const input = form?.querySelector<HTMLInputElement>('input[name="friend"]');
   const name = input?.value ?? '';
-  if (!(store instanceof LocalStore)) return;
-  void addFriend(name, store).then(res => {
+  if (!(store instanceof LocalStore)) { friendMsg = 'Sign in to add a friend.'; hooks.rerender(); return; }
+  void addFriend(store, name).then(res => {
     friendMsg = res.ok ? '' : res.message;
-    hooks.rerender();
+    if (!res.ok) hooks.rerender();
   });
 };
-actions.removefriend = el => {
+actions.unfriend = el => {
   const id = el.dataset.id ?? '';
-  if (!(store instanceof LocalStore) || !id) return;
-  const person = store.people().find(p => p.id === id);
-  filter = null;
-  void store.removePerson(id).then(() => { if (person?.linkedId) void unlinkFriend(person.linkedId); });
+  if (store instanceof LocalStore && id) void removeFriend(store, id);
 };
 
 function modeSwitch(): string {
@@ -87,10 +84,16 @@ export function feedScreen(): Screen {
   const posts = store.posts().filter(p => p.date >= cutoff && (!filter || p.userId === filter));
   const seenAt = (id: string) => store.getFlag('seen:' + id);
   const friends = store.users().filter(u => !u.isMe);
-  const crew = `<div class="crew" role="list"><button class="mate you" data-go="#/face" aria-label="Edit your face" role="listitem"><div class="ring">${avatar('me', '')}<span class="add" aria-hidden="true">✎</span></div>${esc(store.me().name)}<span class="face-edit">Edit</span></button>${friends.map(f => {
+  const meEditable = !store.isDemo() && !!signedIn();
+  const me = meEditable
+    ? `<button class="mate" data-go="#/face" aria-label="Edit your face" role="listitem"><div class="ring seen">${avatar('me', '')}</div>${esc(store.me().name)}</button>`
+    : `<div class="mate" role="listitem" aria-label="${esc(store.me().name)}"><div class="ring seen">${avatar('me', '')}</div>${esc(store.me().name)}</div>`;
+  const crew = `<div class="crew" role="list">${me}${friends.map(f => {
     const latest = store.posts().find(p => p.userId === f.id);
     const fresh = latest && Date.now() - +new Date(latest.loggedAt) < 36e5 * 24 && (!seenAt(f.id) || seenAt(f.id)! < latest.loggedAt);
-    return `<button class="mate ${filter === f.id ? 'on' : ''}" data-act="filter" data-id="${f.id}" role="listitem" aria-pressed="${filter === f.id}"><div class="ring ${fresh ? '' : 'seen'}">${avatar(f.id, '')}</div>${esc(f.name)}</button>`;
+    const btn = `<button class="mate ${filter === f.id ? 'on' : ''}" data-act="filter" data-id="${f.id}" ${f.personId ? '' : 'role="listitem"'} aria-pressed="${filter === f.id}"><div class="ring ${fresh ? '' : 'seen'}">${avatar(f.id, '')}</div>${esc(f.name)}</button>`;
+    if (!f.personId) return btn;
+    return `<div class="mate-wrap" role="listitem">${btn}<button type="button" class="unfriend" data-act="unfriend" data-id="${esc(f.personId)}" aria-label="Remove ${esc(f.name)}">Remove</button></div>`;
   }).join('')}</div>`;
 
   const lastSeen = store.getFlag('notifSeen') ?? '';
@@ -105,13 +108,12 @@ export function feedScreen(): Screen {
     const mine = ps.filter(p => p.userId === 'me').reduce((a, p) => a + p.cents, 0);
     const right = mine ? `you ${money(mine)} · ${ps.length} post${ps.length > 1 ? 's' : ''}` : `${ps.length} post${ps.length > 1 ? 's' : ''}`;
     return `<div class="day"><b>${dayLabel(d, today)}</b><span></span>${right}</div>${ps.map(p => receiptCard(p, { miniTray: trayId === p.id, hint: !placed && trayId === p.id, pop: lastPop?.id === p.id ? lastPop.k : null })).join('')}`;
-  }).join('') : filter ? `<div class="empty">No shared posts yet.</div>` : `<div class="empty">nothing here yet ✿<br>tap + to log your first spend</div>`;
+  }).join('') : `<div class="empty">nothing here yet ✿<br>tap + to log your first spend</div>`;
   lastPop = null;
 
-  const personId = filter ? store.people().find(p => (p.linkedId || p.id) === filter)?.id : undefined;
-  const fnote = filter ? `<div class="filt">showing ${esc(store.userName(filter))} <button data-act="clearfilter">clear</button>${personId ? `<button data-act="removefriend" data-id="${esc(personId)}">Remove</button>` : ''}</div>` : '';
+  const fnote = filter ? `<div class="filt">showing ${esc(store.userName(filter))} <button data-act="clearfilter">clear</button></div>` : '';
   const add = !store.isDemo() && signedIn()
-    ? `<form class="addfriend" data-form="friend"><label for="friend-name">Add a friend</label><input class="inp" id="friend-name" name="name" placeholder="Their name" maxlength="24" aria-label="Friend name"><button class="btn" type="submit">Add</button></form>${friendMsg ? `<p class="friend-err" role="alert">${esc(friendMsg)}</p>` : ''}`
+    ? `<form class="addfriend" data-form="friend"><label for="friend-name">Add a friend</label><input class="inp" id="friend-name" name="friend" placeholder="Their name" maxlength="24" aria-label="Friend name"><button class="btn" type="submit">Add</button></form>${friendMsg ? `<p class="friend-err" role="alert">${esc(friendMsg)}</p>` : ''}`
     : '';
   const more = `<button class="more-btn" data-go="#/history">see older receipts in history</button>`;
   return { html: top + modeSwitch() + crew + add + hint + fnote + body + (filter ? '' : more), tab: 'feed' };

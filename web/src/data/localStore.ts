@@ -75,39 +75,36 @@ export interface StoreOptions {
   demo?: boolean;
 }
 
-function clampPct(n: number): number {
-  if (!Number.isFinite(n)) return 50;
-  return Math.round(Math.min(94, Math.max(6, n)) * 10) / 10;
-}
-
-export function peopleOf(raw: unknown): Person[] {
+function peopleOf(settings: Partial<Settings> | null | undefined): Person[] {
+  const raw = settings?.people;
   if (!Array.isArray(raw)) return [];
   const out: Person[] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as { id?: unknown; name?: unknown; linkedId?: unknown };
-    const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 24) : '';
-    const id = typeof rec.id === 'string' ? rec.id : '';
-    if (!name || !id) continue;
-    const linkedId = typeof rec.linkedId === 'string' && rec.linkedId ? rec.linkedId : undefined;
-    out.push(linkedId ? { id, name, linkedId } : { id, name });
+  for (const row of raw) {
+    if (!row || typeof row !== 'object') continue;
+    const id = row.id;
+    const name = row.name;
+    if (typeof id !== 'string' || !id.startsWith('p-') || typeof name !== 'string') continue;
+    const clean = name.trim().slice(0, 24);
+    if (!clean) continue;
+    const linked = row.linkedId;
+    out.push(typeof linked === 'string' && linked ? { id, name: clean, linkedId: linked } : { id, name: clean });
   }
   return out;
-}
-
-function mergePeople(local: Person[], remote: Person[]): Person[] {
-  const map = new Map<string, Person>();
-  for (const p of remote) map.set(p.id, p);
-  for (const p of local) {
-    const prev = map.get(p.id);
-    map.set(p.id, { ...prev, ...p, name: p.name || prev?.name || '' });
-  }
-  return [...map.values()].filter(p => p.id && p.name);
 }
 
 function samePeople(a: Person[], b: Person[]): boolean {
   if (a.length !== b.length) return false;
   return a.every((p, i) => p.id === b[i].id && p.name === b[i].name && p.linkedId === b[i].linkedId);
+}
+
+function mergePeople(local: Person[], remote: Person[]): Person[] {
+  const ids = new Set(local.map(p => p.id));
+  return [...local, ...remote.filter(p => !ids.has(p.id))];
+}
+
+function clampPct(n: number): number {
+  if (!Number.isFinite(n)) return 50;
+  return Math.round(Math.min(94, Math.max(6, n)) * 10) / 10;
 }
 
 export class LocalStore implements DataStore {
@@ -192,7 +189,7 @@ export class LocalStore implements DataStore {
         budgetCents: saved?.settings?.budgetCents ?? 100000,
         reminders,
         look,
-        people: peopleOf(saved?.settings?.people),
+        people: peopleOf(saved?.settings),
       },
       flags: saved?.flags ?? {},
       stickers: (saved?.stickers ?? []).filter(s => s.id.startsWith('c-')),
@@ -223,26 +220,49 @@ export class LocalStore implements DataStore {
 
   me(): User { return { id: 'me', name: this.st?.settings.name ?? 'Bea', isMe: true }; }
   isDemo() { return !!this.opts.demo; }
-  people() { return this.st?.settings.people ?? []; }
-  async addPerson(name: string): Promise<Person> {
-    const person: Person = { id: 'p-' + uid(), name: name.trim().slice(0, 24) };
-    await this.saveSettings({ people: [...this.people(), person] });
+  people(): Person[] { return this.st?.settings.people ?? []; }
+  users(): User[] {
+    const people = this.people();
+    const linked = new Set(people.map(p => p.linkedId).filter((id): id is string => !!id));
+    const named: User[] = people.map(p => ({ id: p.linkedId ?? p.id, name: p.name, personId: p.id }));
+    const others = (this.opts.demo ? this.seed.users.filter(u => !u.isMe) : this.circle)
+      .filter(u => !linked.has(u.id));
+    return [this.me(), ...named, ...others];
+  }
+  async addPerson(name: string): Promise<{ ok: true; person: Person } | { ok: false; message: string }> {
+    const clean = name.trim().replace(/^@/, '').slice(0, 24);
+    if (!clean) return { ok: false, message: 'Enter a name.' };
+    const people = this.people();
+    if (people.some(p => p.name.toLowerCase() === clean.toLowerCase())) {
+      return { ok: false, message: 'They’re already in the row.' };
+    }
+    const person: Person = { id: 'p-' + uid(), name: clean };
+    this.st.settings = { ...this.st.settings, people: [...people, person] };
+    await this.persist();
+    this.notify();
+    this.mirror(this.sync?.profile(this.st.settings));
+    return { ok: true, person };
+  }
+  async removePerson(id: string): Promise<Person | null> {
+    const people = this.people();
+    const person = people.find(p => p.id === id) ?? null;
+    if (!person) return null;
+    this.st.settings = { ...this.st.settings, people: people.filter(p => p.id !== id) };
+    await this.persist();
+    this.notify();
+    this.mirror(this.sync?.profile(this.st.settings));
     return person;
   }
-  async removePerson(id: string) {
-    await this.saveSettings({ people: this.people().filter(p => p.id !== id) });
-  }
-  async linkPerson(id: string, linkedId: string, name: string) {
-    const next = name.trim().slice(0, 24);
-    await this.saveSettings({
-      people: this.people().map(p => p.id === id ? { ...p, linkedId, name: next || p.name } : p),
-    });
-  }
-  users(): User[] {
-    if (this.opts.demo) return [this.me(), ...this.seed.users.filter(u => !u.isMe)];
-    const named = this.people().map(p => ({ id: p.linkedId || p.id, name: p.name }));
-    const ids = new Set(named.map(p => p.id));
-    return [this.me(), ...named, ...this.circle.filter(u => !ids.has(u.id))];
+  async linkPerson(id: string, linkedId: string): Promise<void> {
+    const people = this.people();
+    if (!people.some(p => p.id === id)) return;
+    this.st.settings = {
+      ...this.st.settings,
+      people: people.map(p => p.id === id ? { ...p, linkedId } : p),
+    };
+    await this.persist();
+    this.notify();
+    this.mirror(this.sync?.profile(this.st.settings));
   }
   userName(id: string) { return this.users().find(u => u.id === id)?.name ?? id; }
 
@@ -378,18 +398,19 @@ export class LocalStore implements DataStore {
   /** Pull the account over this phone, and return anything the account does not have yet. */
   async importAccount(remote: RemoteBundle): Promise<PendingPush> {
     const look = remote.profile?.look;
-    let pushProfile = !look?.style;
+    let pushProfile = false;
     if (remote.profile && look?.style) {
-      const extra = remote.profile.settings ?? {};
-      const remotePeople = peopleOf(extra.people);
-      const people = mergePeople(this.st.settings.people, remotePeople);
-      if (!samePeople(people, remotePeople)) pushProfile = true;
+      const extra = { ...(remote.profile.settings ?? {}) };
+      const remotePeople = peopleOf(extra);
+      delete extra.people;
+      const merged = mergePeople(peopleOf(this.st.settings), remotePeople);
+      if (!samePeople(merged, remotePeople)) pushProfile = true;
       this.st.settings = {
         ...this.st.settings,
         ...extra,
         name: remote.profile.displayName || this.st.settings.name,
         look: { ...DEFAULT_LOOK, ...look },
-        people,
+        people: merged,
         reminders: {
           ...DEFAULT_REMINDERS,
           ...this.st.settings.reminders,
