@@ -3,8 +3,7 @@
 // RemoteStore can implement the same interface against a shared backend:
 // reads stay synchronous from a cache the store keeps fresh (call notify() when
 // it changes), writes return promises.
-import type { Comment, Deposit, Entry, Goal, Post, Settings, User } from './types';
-import type { StickerKey } from '../lib/stickers';
+import type { Comment, CustomSticker, Deposit, Entry, Goal, Post, Settings, User } from './types';
 
 export interface NewEntry {
   item: string; cents: number; category: Entry['category']; caption?: string;
@@ -30,8 +29,20 @@ export interface DataStore {
   addEntry(e: NewEntry): Promise<Post>;
   setPrivate(id: string, priv: boolean): Promise<void>;
   deleteEntry(id: string): Promise<void>;
-  toggleReaction(postId: string, s: StickerKey): Promise<void>;
+  /** Tap a tray sticker: add it at its default spot, or peel it off. */
+  toggleReaction(postId: string, sticker: string): Promise<void>;
+  /** Drop a sticker on a photo. x and y are the center, as a percentage of the photo. */
+  placeReaction(postId: string, sticker: string, x: number, y: number): Promise<void>;
+  removeReaction(postId: string, sticker: string): Promise<void>;
   addComment(postId: string, text: string): Promise<Comment>;
+
+  customStickers(): CustomSticker[];
+  customStickerUrl(id: string): string | undefined;
+  stickerName(id: string): string;
+  addCustomSticker(name: string, blob: Blob): Promise<CustomSticker>;
+  renameCustomSticker(id: string, name: string): Promise<void>;
+  /** Refuses built-in stickers. Only a sticker this person added can be deleted. */
+  deleteCustomSticker(id: string): Promise<void>;
 
   goals(): Goal[];
   deposits(): Deposit[];

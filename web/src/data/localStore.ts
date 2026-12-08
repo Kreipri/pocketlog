@@ -1,6 +1,7 @@
 import type { DataStore, NewEntry } from './store';
-import type { Comment, Deposit, Goal, Post, Reaction, ReminderSettings, Settings, User } from './types';
-import type { StickerKey } from '../lib/stickers';
+import type { AvatarLook, Comment, CustomSticker, Deposit, Goal, Post, Reaction, ReminderSettings, Settings, User } from './types';
+import { DEFAULT_LOOK } from '../lib/avatars';
+import { defaultSpot, isBuiltIn, stickerName as labelFor } from '../lib/stickers';
 import { buildSeed, type Seed } from './seed';
 import { kvGet, kvSet, kvDel } from './idb';
 import { dayKey } from '../lib/format';
@@ -10,47 +11,142 @@ export const DEFAULT_REMINDERS: ReminderSettings = {
   enabled: { breakfast: true, lunch: true, shopping: true, dinner: false, wrap: true },
 };
 
+/** Optional mirror of this phone's own log onto the signed-in account. Failures stay on the phone. */
+export interface AccountSync {
+  entry(p: Post, photo: Blob | null): Promise<void>;
+  deleteEntry(id: string): Promise<void>;
+  privacy(id: string, priv: boolean): Promise<void>;
+  reaction(postId: string, reaction: Reaction | null, stickerId: string): Promise<void>;
+  stickerPut(s: CustomSticker, image: Blob): Promise<void>;
+  stickerRename(id: string, name: string): Promise<void>;
+  stickerDelete(id: string): Promise<void>;
+  profile(s: Settings): Promise<void>;
+}
+
+export interface RemoteLog { post: Post; photoBlob: Blob | null }
+export interface RemoteSticker { id: string; name: string; blob: Blob }
+export interface RemoteProfile { displayName: string; look: AvatarLook | null; settings: Partial<Settings> | null }
+export interface RemoteBundle {
+  profile: RemoteProfile | null;
+  logs: RemoteLog[];
+  reactions: Record<string, Reaction[]>;
+  stickers: RemoteSticker[];
+}
+export interface PendingPush {
+  entries: { post: Post; photo: Blob | null }[];
+  reactions: { postId: string; r: Reaction }[];
+  stickers: { sticker: CustomSticker; blob: Blob }[];
+  pushProfile: boolean;
+}
+
 /** What we persist on this device. Seed content (friends + sample history) is regenerated each load. */
 interface Persisted {
-  v: 1;
-  entries: Post[];                              // entries you logged (with their reactions/comments)
-  reactions: Record<string, Reaction[]>;        // your reactions on any post (incl. seed posts)
-  comments: Record<string, Comment[]>;          // your comments on any post
+  v: 2;
+  entries: Post[];
+  reactions: Record<string, Reaction[]>;
+  comments: Record<string, Comment[]>;
   overrides: Record<string, { private?: boolean; deleted?: boolean }>;
-  goals: Goal[]; deposits: Deposit[];
+  goals: Goal[];
+  deposits: Deposit[];
   settings: Settings;
   flags: Record<string, string>;
+  stickers: CustomSticker[];
+}
+
+interface Saved {
+  v?: number;
+  entries?: Post[];
+  reactions?: Record<string, Reaction[]>;
+  comments?: Record<string, Comment[]>;
+  overrides?: Persisted['overrides'];
+  goals?: Goal[];
+  deposits?: Deposit[];
+  settings?: Partial<Settings> & { reminders?: Partial<ReminderSettings>; look?: Partial<AvatarLook> };
+  flags?: Record<string, string>;
+  stickers?: CustomSticker[];
 }
 
 const KEY = 'state';
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+function clampPct(n: number): number {
+  if (!Number.isFinite(n)) return 50;
+  return Math.round(Math.min(94, Math.max(6, n)) * 10) / 10;
+}
 
 export class LocalStore implements DataStore {
   private seed!: Seed;
   private st!: Persisted;
   private subs = new Set<() => void>();
   private urls = new Map<string, string>();
+  private stickerUrls = new Map<string, string>();
   private cache: Post[] | null = null;
+  private sync: AccountSync | null = null;
+  private syncError: (() => void) | null = null;
+  private syncToastAt = 0;
+
+  setSync(sync: AccountSync | null, onError?: () => void) {
+    this.sync = sync;
+    this.syncError = onError ?? null;
+  }
 
   async init() {
     this.seed = buildSeed(this.now());
-    const saved = await kvGet<Persisted>(KEY);
-    this.st = saved ?? {
-      v: 1, entries: [], reactions: {}, comments: {}, overrides: {},
-      goals: this.seed.goals, deposits: this.seed.deposits,
-      settings: { name: 'Bea', budgetCents: 100000, reminders: DEFAULT_REMINDERS }, flags: {},
-    };
-    this.st.settings.reminders = { ...DEFAULT_REMINDERS, ...this.st.settings.reminders };
+    const saved = await kvGet<Saved>(KEY);
+    this.st = this.normalize(saved);
     for (const p of this.st.entries) if (p.photo?.startsWith('idb:')) await this.loadPhoto(p.photo);
-    // the user can open the app without ever writing anything: persist the seeded goals once
+    for (const s of this.st.stickers) await this.loadSticker(s.id);
     if (!saved) await this.persist();
   }
+
+  private normalize(saved: Saved | undefined): Persisted {
+    const lookSrc = saved?.settings?.look;
+    const look: AvatarLook = lookSrc?.style
+      ? { ...DEFAULT_LOOK, ...lookSrc, style: lookSrc.style }
+      : { ...DEFAULT_LOOK };
+    const reminders: ReminderSettings = {
+      ...DEFAULT_REMINDERS,
+      ...saved?.settings?.reminders,
+      enabled: { ...DEFAULT_REMINDERS.enabled, ...saved?.settings?.reminders?.enabled },
+    };
+    return {
+      v: 2,
+      entries: saved?.entries ?? [],
+      reactions: saved?.reactions ?? {},
+      comments: saved?.comments ?? {},
+      overrides: saved?.overrides ?? {},
+      goals: saved?.goals ?? this.seed.goals,
+      deposits: saved?.deposits ?? this.seed.deposits,
+      settings: {
+        name: saved?.settings?.name || 'Bea',
+        budgetCents: saved?.settings?.budgetCents ?? 100000,
+        reminders,
+        look,
+      },
+      flags: saved?.flags ?? {},
+      stickers: (saved?.stickers ?? []).filter(s => s.id.startsWith('c-')),
+    };
+  }
+
   private async loadPhoto(ref: string) {
     const blob = await kvGet<Blob>('photo:' + ref.slice(4));
     if (blob) this.urls.set(ref, URL.createObjectURL(blob));
   }
+  private async loadSticker(id: string) {
+    const blob = await kvGet<Blob>('sticker:' + id);
+    if (blob) this.stickerUrls.set(id, URL.createObjectURL(blob));
+  }
   private async persist() { await kvSet(KEY, this.st); }
   private notify() { this.cache = null; this.subs.forEach(f => f()); }
+  private mirror(task: Promise<void> | undefined) {
+    if (!task) return;
+    void task.catch(() => {
+      const now = Date.now();
+      if (now - this.syncToastAt < 8000) return;
+      this.syncToastAt = now;
+      this.syncError?.();
+    });
+  }
   subscribe(fn: () => void) { this.subs.add(fn); return () => this.subs.delete(fn); }
   now() { return new Date(); }
 
@@ -93,30 +189,176 @@ export class LocalStore implements DataStore {
       caption: e.caption || undefined, photo, private: e.private, reactions: [], comments: [] };
     this.st.entries.push(p);
     await this.persist(); this.notify();
+    this.mirror(this.sync?.entry(p, e.photoBlob ?? null));
     return p;
   }
   async setPrivate(id: string, priv: boolean) {
     const mine = this.st.entries.find(p => p.id === id);
-    if (mine) mine.private = priv; else this.st.overrides[id] = { ...this.st.overrides[id], private: priv };
+    if (mine) mine.private = priv;
+    else this.st.overrides[id] = { ...this.st.overrides[id], private: priv };
     await this.persist(); this.notify();
+    if (mine) this.mirror(this.sync?.privacy(id, priv));
   }
   async deleteEntry(id: string) {
     const i = this.st.entries.findIndex(p => p.id === id);
-    if (i >= 0) { const [p] = this.st.entries.splice(i, 1); if (p.photo?.startsWith('idb:')) { await kvDel('photo:' + id); this.urls.delete(p.photo); } }
-    else this.st.overrides[id] = { ...this.st.overrides[id], deleted: true };
+    if (i >= 0) {
+      const [p] = this.st.entries.splice(i, 1);
+      if (p.photo?.startsWith('idb:')) { await kvDel('photo:' + id); this.urls.delete(p.photo); }
+      this.mirror(this.sync?.deleteEntry(id));
+    } else this.st.overrides[id] = { ...this.st.overrides[id], deleted: true };
     await this.persist(); this.notify();
   }
-  async toggleReaction(postId: string, s: StickerKey) {
+
+  async toggleReaction(postId: string, sticker: string) {
+    const list = this.st.reactions[postId] ?? [];
+    if (list.some(r => r.sticker === sticker)) await this.removeReaction(postId, sticker);
+    else { const spot = defaultSpot(sticker); await this.placeReaction(postId, sticker, spot.x, spot.y); }
+  }
+  async placeReaction(postId: string, sticker: string, x: number, y: number) {
     const list = this.st.reactions[postId] ?? (this.st.reactions[postId] = []);
-    const i = list.findIndex(r => r.sticker === s);
-    if (i >= 0) list.splice(i, 1); else list.push({ userId: 'me', sticker: s, at: this.now().toISOString() });
+    const i = list.findIndex(r => r.sticker === sticker);
+    const tilt = i >= 0 && list[i].tilt != null ? list[i].tilt! : defaultSpot(sticker).tilt;
+    const rec: Reaction = { userId: 'me', sticker, at: this.now().toISOString(), x: clampPct(x), y: clampPct(y), tilt };
+    if (i >= 0) list[i] = rec; else list.push(rec);
     await this.persist(); this.notify();
+    this.mirror(this.sync?.reaction(postId, rec, sticker));
+  }
+  async removeReaction(postId: string, sticker: string) {
+    const list = this.st.reactions[postId];
+    if (!list) return;
+    const i = list.findIndex(r => r.sticker === sticker);
+    if (i < 0) return;
+    list.splice(i, 1);
+    if (!list.length) delete this.st.reactions[postId];
+    await this.persist(); this.notify();
+    this.mirror(this.sync?.reaction(postId, null, sticker));
   }
   async addComment(postId: string, text: string) {
     const c: Comment = { id: 'c-' + uid(), userId: 'me', text, at: this.now().toISOString() };
     (this.st.comments[postId] ??= []).push(c);
     await this.persist(); this.notify();
     return c;
+  }
+
+  customStickers() { return this.st.stickers; }
+  customStickerUrl(id: string) { return this.stickerUrls.get(id); }
+  stickerName(id: string) {
+    return this.st.stickers.find(s => s.id === id)?.name || labelFor(id);
+  }
+  async addCustomSticker(name: string, blob: Blob): Promise<CustomSticker> {
+    const s: CustomSticker = { id: 'c-' + uid(), name: (name.trim() || 'sticker').slice(0, 24) };
+    await kvSet('sticker:' + s.id, blob);
+    this.stickerUrls.set(s.id, URL.createObjectURL(blob));
+    this.st.stickers.push(s);
+    await this.persist(); this.notify();
+    this.mirror(this.sync?.stickerPut(s, blob));
+    return s;
+  }
+  async renameCustomSticker(id: string, name: string) {
+    const s = this.st.stickers.find(x => x.id === id);
+    const next = name.trim().slice(0, 24);
+    if (!s || !next) return;
+    s.name = next;
+    await this.persist(); this.notify();
+    this.mirror(this.sync?.stickerRename(id, next));
+  }
+  async deleteCustomSticker(id: string) {
+    if (isBuiltIn(id)) return;
+    const i = this.st.stickers.findIndex(s => s.id === id);
+    if (i < 0) return;
+    this.st.stickers.splice(i, 1);
+    await kvDel('sticker:' + id);
+    const url = this.stickerUrls.get(id);
+    if (url) URL.revokeObjectURL(url);
+    this.stickerUrls.delete(id);
+    for (const [postId, list] of Object.entries(this.st.reactions)) {
+      const next = list.filter(r => r.sticker !== id);
+      if (next.length === list.length) continue;
+      if (next.length) this.st.reactions[postId] = next;
+      else delete this.st.reactions[postId];
+      this.mirror(this.sync?.reaction(postId, null, id));
+    }
+    await this.persist(); this.notify();
+    this.mirror(this.sync?.stickerDelete(id));
+  }
+
+  /** Pull the account over this phone, and return anything the account does not have yet. */
+  async importAccount(remote: RemoteBundle): Promise<PendingPush> {
+    const look = remote.profile?.look;
+    const pushProfile = !look?.style;
+    if (remote.profile && look?.style) {
+      const extra = remote.profile.settings ?? {};
+      this.st.settings = {
+        ...this.st.settings,
+        ...extra,
+        name: remote.profile.displayName || this.st.settings.name,
+        look: { ...DEFAULT_LOOK, ...look },
+        reminders: {
+          ...DEFAULT_REMINDERS,
+          ...this.st.settings.reminders,
+          ...extra.reminders,
+          enabled: { ...DEFAULT_REMINDERS.enabled, ...extra.reminders?.enabled },
+        },
+      };
+    }
+
+    const remoteEntryIds = new Set(remote.logs.map(l => l.post.id));
+    for (const log of remote.logs) {
+      const post: Post = { ...log.post, userId: 'me', reactions: [], comments: [] };
+      if (log.photoBlob && post.photo?.startsWith('idb:')) {
+        await kvSet('photo:' + post.photo.slice(4), log.photoBlob);
+        const prev = this.urls.get(post.photo);
+        if (prev) URL.revokeObjectURL(prev);
+        this.urls.set(post.photo, URL.createObjectURL(log.photoBlob));
+      }
+      const i = this.st.entries.findIndex(e => e.id === post.id);
+      if (i >= 0) this.st.entries[i] = post;
+      else this.st.entries.push(post);
+    }
+    const entries: PendingPush['entries'] = [];
+    for (const post of this.st.entries) {
+      if (remoteEntryIds.has(post.id)) continue;
+      let photo: Blob | null = null;
+      if (post.photo?.startsWith('idb:')) photo = (await kvGet<Blob>('photo:' + post.photo.slice(4))) ?? null;
+      entries.push({ post, photo });
+    }
+
+    const reactions: PendingPush['reactions'] = [];
+    const remotePosts = new Set(Object.keys(remote.reactions));
+    for (const [postId, remoteList] of Object.entries(remote.reactions)) {
+      const local = this.st.reactions[postId] ?? [];
+      const remoteKeys = new Set(remoteList.map(r => r.sticker));
+      const onlyLocal = local.filter(r => !remoteKeys.has(r.sticker));
+      this.st.reactions[postId] = [...remoteList.map(r => ({ ...r, userId: 'me' })), ...onlyLocal];
+      for (const r of onlyLocal) reactions.push({ postId, r });
+    }
+    for (const [postId, list] of Object.entries(this.st.reactions)) {
+      if (remotePosts.has(postId)) continue;
+      for (const r of list) reactions.push({ postId, r });
+    }
+
+    const remoteStickerIds = new Set(remote.stickers.map(s => s.id));
+    for (const s of remote.stickers) {
+      if (!s.id.startsWith('c-')) continue;
+      await kvSet('sticker:' + s.id, s.blob);
+      const prev = this.stickerUrls.get(s.id);
+      if (prev) URL.revokeObjectURL(prev);
+      this.stickerUrls.set(s.id, URL.createObjectURL(s.blob));
+      const meta = { id: s.id, name: s.name.slice(0, 24) || 'sticker' };
+      const i = this.st.stickers.findIndex(x => x.id === s.id);
+      if (i >= 0) this.st.stickers[i] = meta;
+      else this.st.stickers.push(meta);
+    }
+    const stickers: PendingPush['stickers'] = [];
+    for (const s of this.st.stickers) {
+      if (remoteStickerIds.has(s.id)) continue;
+      const blob = await kvGet<Blob>('sticker:' + s.id);
+      if (blob) stickers.push({ sticker: s, blob });
+    }
+
+    await this.persist();
+    this.notify();
+    return { entries, reactions, stickers, pushProfile };
   }
 
   goals() { return this.st.goals; }
@@ -128,7 +370,11 @@ export class LocalStore implements DataStore {
   }
 
   settings() { return this.st.settings; }
-  async saveSettings(patch: Partial<Settings>) { this.st.settings = { ...this.st.settings, ...patch }; await this.persist(); this.notify(); }
+  async saveSettings(patch: Partial<Settings>) {
+    this.st.settings = { ...this.st.settings, ...patch };
+    await this.persist(); this.notify();
+    this.mirror(this.sync?.profile(this.st.settings));
+  }
   getFlag(k: string) { return this.st.flags[k]; }
   async setFlag(k: string, v: string) { this.st.flags[k] = v; await this.persist(); }
 }

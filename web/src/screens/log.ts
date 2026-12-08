@@ -2,23 +2,12 @@ import { actions, back, go, hooks, scroll, store } from '../app';
 import { CATS, type CatKey } from '../data/types';
 import { dayKey, esc, money } from '../lib/format';
 import { sticker } from '../lib/stickers';
+import { shrinkImage } from '../lib/image';
 import { pointsFor, streak } from '../data/selectors';
 
 interface Draft { photo: Blob | null; preview: string; amount: string; item: string; cat: CatKey; caption: string; priv: boolean; date: string }
 let d: Draft;
 const fresh = (): Draft => ({ photo: null, preview: '', amount: '', item: '', cat: 'food', caption: '', priv: false, date: dayKey(store.now()) });
-
-/** Downscale a camera photo so it stays small in local storage. */
-async function shrink(file: File, max = 1100): Promise<Blob> {
-  try {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise<Blob>((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/jpeg', 0.82));
-  } catch { return file; }
-}
 
 export function openLog() {
   d = fresh();
@@ -62,7 +51,7 @@ function bind() {
   }));
   sh.querySelectorAll<HTMLInputElement>('input[data-file]').forEach(i => i.addEventListener('change', async () => {
     const f = i.files?.[0]; if (!f) return; sync();
-    d.photo = await shrink(f);
+    d.photo = await shrinkImage(f);
     d.preview = URL.createObjectURL(d.photo);
     render();
   }));

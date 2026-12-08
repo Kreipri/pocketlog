@@ -16,7 +16,50 @@ export const STICKER_KEYS = Object.keys(STICKERS) as StickerKey[];
 export function sticker(k: StickerKey, cls = ''): string {
   return `<svg viewBox="0 0 60 60" class="${cls}" aria-hidden="true" style="filter:drop-shadow(0 2px 3px rgba(20,60,40,.25))">${STICKERS[k].svg}</svg>`;
 }
-// where each sticker lands on a photo: [left %, top %, tilt deg]
+
+/** Center of a sticker on a photo, as a percentage, plus tilt. Only stickers tilt. */
 export const SPOTS: Record<StickerKey, [number, number, number]> = {
-  yum: [70, 58, -10], worth: [80, 38, 12], oops: [4, 58, -8], same: [76, 60, 8], love: [6, 8, 10], saved: [78, 54, 10],
+  love: [22, 24, 10], worth: [76, 30, 12], oops: [22, 72, -8], yum: [74, 66, -10], saved: [78, 48, 8], same: [64, 74, 8],
 };
+
+const customSrc = new Map<string, { url: string; name: string }>();
+let clipSeq = 0;
+const BLOB = 'M30 7C40 6 50 12 52 22C54 32 50 40 44 46C38 52 34 54 30 53C22 54 14 50 10 42C6 34 6 24 12 16C16 10 22 7 30 7Z';
+
+export function isBuiltIn(id: string): id is StickerKey {
+  return Object.prototype.hasOwnProperty.call(STICKERS, id);
+}
+
+export function setCustomStickers(list: { id: string; name: string; url?: string }[]) {
+  customSrc.clear();
+  for (const s of list) customSrc.set(s.id, { url: s.url ?? '', name: s.name });
+}
+
+export function stickerName(id: string): string {
+  if (isBuiltIn(id)) return STICKERS[id].label;
+  return customSrc.get(id)?.name || 'sticker';
+}
+
+export function defaultSpot(id: string): { x: number; y: number; tilt: number } {
+  if (isBuiltIn(id)) {
+    const [x, y, tilt] = SPOTS[id];
+    return { x, y, tilt };
+  }
+  const n = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
+  return { x: 58 + (n % 16), y: 48 + (n % 18), tilt: (n % 17) - 8 };
+}
+
+function customStickerSvg(url: string, cls: string): string {
+  const id = 'cs' + (++clipSeq).toString(36);
+  const href = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const art = href
+    ? `<image href="${href}" x="8" y="8" width="44" height="44" clip-path="url(#${id})" preserveAspectRatio="xMidYMid slice"/>`
+    : `<rect x="14" y="14" width="32" height="32" rx="8" fill="#EEF6F1"/>`;
+  return `<svg viewBox="0 0 60 60" class="${cls}" aria-hidden="true" style="filter:drop-shadow(0 2px 3px rgba(20,60,40,.25))"><defs><clipPath id="${id}"><path d="${BLOB}"/></clipPath></defs><path d="${BLOB}" fill="#fff"/><path d="${BLOB}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>${art}</svg>`;
+}
+
+/** Built-in die-cut, or a photo sticker with the same white edge. */
+export function renderSticker(id: string, cls = ''): string {
+  if (isBuiltIn(id)) return sticker(id, cls);
+  return customStickerSvg(customSrc.get(id)?.url ?? '', cls);
+}
