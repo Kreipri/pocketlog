@@ -121,7 +121,11 @@ function paint(focus: boolean) {
 }
 
 function sync(focus: boolean) {
-  const hash = location.hash || '#/feed';
+  let hash = location.hash || '#/feed';
+  if (hash === '#/log' && budgetLocked()) {
+    hash = behind || '#/feed';
+    history.replaceState(null, '', hash);
+  }
   if (hash !== '#/log') behind = hash;
   if (hash === '#/log') openLog();
   else if (sheetHtml) hooks.sheet(null);

@@ -51,6 +51,9 @@ export interface ReminderSettings {
   useLearned: boolean; // follow the times you usually log at
   enabled: Record<'breakfast' | 'lunch' | 'shopping' | 'dinner' | 'wrap', boolean>;
 }
-export interface Settings { name: string; budgetCents: number; reminders: ReminderSettings; look: AvatarLook }
+/** A friend the signed-in person added by name. `linkedId` is set when that name is an existing username. */
+export interface Person { id: string; name: string; linkedId?: string }
+
+export interface Settings { name: string; budgetCents: number; reminders: ReminderSettings; look: AvatarLook; people: Person[] }
 
 export interface Notice { id: string; at: string; emoji: string; text: string; postId?: string }

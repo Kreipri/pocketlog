@@ -27,14 +27,14 @@ npm run icons     # rebuild PWA icons from public/favicon.svg
 
 - **Sample and My budget** — Sample is the demo (Mika, Jo, Sam, Lou, Rin). It is labeled Sample and does not change the real budget. My budget is the signed-in log. Signed out, a person can open Sample or sign in.
 - **Feed** — friends, receipt cards (photo or quick-log slip), private amounts, sticker reactions. Hold a sticker and drag it onto a photo. Tap one that’s already there to peel it off. The first time, the feed says how.
-- **Your face and your stickers** — tap your face in the friends row, or Edit your face in You. Hair, skin, accent, and display name. Add a sticker from a photo. Built-in stickers stay.
+- **Your face and your stickers** — your face in the top row is labeled Edit. Tap it, or Edit your face in You. The row updates as soon as you save. Hair, skin, accent, and display name. Add a sticker from a photo. Built-in stickers stay.
 - **Account** — sign up and log in, once a Supabase project is connected. Until then the screens explain that, and nothing on the phone is sent anywhere.
 - **Opened post** — reactions, comments, and for your own posts a friend/owner preview plus the private toggle.
 - **Log** — the green + button. Photo from the camera or a file, or no photo. Amount, category, optional caption, private toggle, date.
 - **Stats, calendar, history, saved** — the money screens from the tracker prototype.
 - **Notices and you** — reminder voice, and the name, budget and reminder times. These two screens were not in the static prototypes.
 
-Sample keeps its own IndexedDB key (`sample`): demo friends, demo posts, and anything you change while Sample is on. My budget uses the `state` key and, once you are signed in, your account. Switching modes does not copy one into the other. On My budget, add a friend by username. Their shared posts show in the feed. A private amount stays private. Sample friends never become account friends.
+Sample keeps its own IndexedDB key (`sample`): demo friends, demo posts, and anything you change while Sample is on. My budget uses the `state` key and, once you are signed in, your account. Switching modes does not copy one into the other. On My budget, the green + saves a receipt to that account and shows it on the feed. Add a friend by the name you type. They appear in the row even when they have no account, and you can remove them. The name is saved with your profile. If it matches an existing username, their shared posts show too. A private amount stays private. Sample friends never become account friends.
 
 ## Data layer
 

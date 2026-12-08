@@ -199,8 +199,10 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- Friends. A person adds someone by username and can then read that
--- person's posts whose amount is not private. Sample friends are not stored here.
+-- Linking a real username. A friend added by name is stored on
+-- profiles.settings (people) and shows in the row without this section.
+-- This section lets a matching username include that person's shared posts.
+-- Sample friends are not stored here.
 create table if not exists public.friendships (
   user_id uuid not null references auth.users (id) on delete cascade,
   friend_id uuid not null references auth.users (id) on delete cascade,

@@ -3,7 +3,7 @@
 // RemoteStore can implement the same interface against a shared backend:
 // reads stay synchronous from a cache the store keeps fresh (call notify() when
 // it changes), writes return promises.
-import type { Comment, CustomSticker, Deposit, Entry, Goal, Post, Settings, User } from './types';
+import type { Comment, CustomSticker, Deposit, Entry, Goal, Person, Post, Settings, User } from './types';
 
 export interface NewEntry {
   item: string; cents: number; category: Entry['category']; caption?: string;
@@ -18,6 +18,11 @@ export interface DataStore {
   me(): User;
   users(): User[];
   userName(id: string): string;
+  /** Friends added by name on My budget. Sample does not use this list. */
+  people(): Person[];
+  addPerson(name: string): Promise<Person>;
+  removePerson(id: string): Promise<void>;
+  linkPerson(id: string, linkedId: string, name: string): Promise<void>;
   /** Sample is the demo. My budget is the signed-in log and never includes the demo friends. */
   isDemo(): boolean;
 

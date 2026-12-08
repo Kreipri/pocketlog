@@ -39,7 +39,15 @@ export function renderLook(p: Look, cls = 'av'): string {
   return `<svg class="${cls}" viewBox="0 0 40 40" aria-hidden="true" data-style="${p.style}" data-skin="${p.skin}" data-hair="${p.hair}" data-acc="${p.acc}"><circle cx="20" cy="20" r="20" fill="${p.bg}"/>${back}<path d="M12 40Q12 32 20 32Q28 32 28 40Z" fill="#fff" opacity=".85"/><circle cx="20" cy="22.5" r="10.5" fill="${p.skin}"/>${top}${front}<circle cx="16.3" cy="23.5" r="1.3" fill="#1D2B24"/><circle cx="23.7" cy="23.5" r="1.3" fill="#1D2B24"/><ellipse cx="13.6" cy="26.6" rx="2" ry="1.2" fill="#FF7A9C" opacity=".55"/><ellipse cx="26.4" cy="26.6" rx="2" ry="1.2" fill="#FF7A9C" opacity=".55"/><path d="M18 27.6Q20 29.6 22 27.6" fill="none" stroke="#1D2B24" stroke-width="1.2" stroke-linecap="round"/></svg>`;
 }
 
+const OTHER_LOOKS = Object.entries(LOOKS).filter(([id]) => id !== 'me').map(([, look]) => look);
+
+function hashedLook(id: string): Look {
+  let n = 0;
+  for (let i = 0; i < id.length; i++) n = (n + id.charCodeAt(i) * (i + 1)) % OTHER_LOOKS.length;
+  return OTHER_LOOKS[n] ?? DEFAULT_LOOK;
+}
+
 export function avatar(userId: string, cls = 'av'): string {
-  const p = userId === 'me' ? meLook : (LOOKS[userId] ?? friendLooks.get(userId) ?? DEFAULT_LOOK);
+  const p = userId === 'me' ? meLook : (LOOKS[userId] ?? friendLooks.get(userId) ?? hashedLook(userId));
   return renderLook(p, cls);
 }

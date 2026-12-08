@@ -1,5 +1,5 @@
 import { actions, store, type Screen } from '../app';
-import { ACCENT_COLOURS, HAIR_COLOURS, HAIR_STYLES, renderLook, SKIN_TONES, type HairStyle } from '../lib/avatars';
+import { ACCENT_COLOURS, HAIR_COLOURS, HAIR_STYLES, renderLook, setMeLook, SKIN_TONES, type HairStyle } from '../lib/avatars';
 import { ICON } from '../ui';
 import { esc } from '../lib/format';
 import type { AvatarLook } from '../data/types';
@@ -18,6 +18,7 @@ actions.look = el => {
   else if (part === 'hair' && (HAIR_COLOURS as string[]).includes(v)) next.hair = v;
   else if (part === 'acc' && (ACCENT_COLOURS as string[]).includes(v)) next.acc = v;
   else return;
+  setMeLook(next);
   void store.saveSettings({ look: next });
 };
 
@@ -30,7 +31,7 @@ export function faceScreen(): Screen {
     <div class="card set">
       <div class="you-face">${renderLook(look, 'big')}<div class="face-picks"><div class="lbl">Hair</div><div class="faces">${hair}</div>${dots('hair', 'Hair colour', HAIR_COLOURS, look.hair)}${dots('skin', 'Skin', SKIN_TONES, look.skin)}${dots('acc', 'Accent', ACCENT_COLOURS, look.acc)}</div></div>
       <div class="field"><label for="face-name">Display name</label><input class="inp" id="face-name" maxlength="24" value="${esc(s.name)}" data-act="name"></div>
-      <p class="note" style="margin:0">${where} It shows in the friends row and on your posts.</p>
+      <p class="note" style="margin:0">${where} The face in the top row changes as soon as you pick one.</p>
     </div>`;
   return { html, bare: true };
 }

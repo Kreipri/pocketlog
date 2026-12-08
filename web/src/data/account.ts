@@ -93,10 +93,14 @@ function syncFor(userId: string): AccountSync {
   const stamp = () => new Date().toISOString();
   return {
     async entry(p, photo) {
-      const photoData = photo ? await blobToDataUrl(photo) : null;
       const payload = { ...p, reactions: [], comments: [] };
-      const { error } = await sb.from('logs').upsert({ id: p.id, user_id: userId, payload, photo: photoData, updated_at: stamp() });
-      if (error) throw new Error(error.message);
+      const send = async (photoData: string | null) => {
+        const { error } = await sb.from('logs').upsert({ id: p.id, user_id: userId, payload, photo: photoData, updated_at: stamp() });
+        if (error) throw new Error(error.message);
+      };
+      if (!photo) { await send(null); return; }
+      try { await send(await blobToDataUrl(photo)); }
+      catch { await send(null); }
     },
     async deleteEntry(id) {
       const { error } = await sb.from('logs').delete().eq('id', id).eq('user_id', userId);
@@ -140,7 +144,7 @@ function syncFor(userId: string): AccountSync {
       const { error } = await sb.from('profiles').update({
         display_name: s.name,
         look: s.look,
-        settings: { budgetCents: s.budgetCents, reminders: s.reminders },
+        settings: { budgetCents: s.budgetCents, reminders: s.reminders, people: s.people ?? [] },
         updated_at: stamp(),
       }).eq('id', userId);
       if (error) throw new Error(error.message);

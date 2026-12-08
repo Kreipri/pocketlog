@@ -1,4 +1,5 @@
 import { actions, back, go, hooks, scroll, store } from '../app';
+import { currentMode } from '../data/mode';
 import { CATS, type CatKey } from '../data/types';
 import { dayKey, esc, money } from '../lib/format';
 import { sticker } from '../lib/stickers';
@@ -73,6 +74,7 @@ actions['logphoto-clear'] = () => { syncNow(); keep(() => { d.photo = null; d.pr
 export async function submitLog() {
   syncNow();
   if (!valid()) return;
+  if (currentMode() === 'budget' && store.isDemo()) return;
   const cents = Math.round(parseFloat(d.amount.replace(',', '.')) * 100);
   const cat = CATS.find(c => c.k === d.cat)!;
   const before = streak(store).count;
