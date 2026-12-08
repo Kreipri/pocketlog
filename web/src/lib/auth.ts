@@ -51,7 +51,10 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function friendly(message: string): string {
   const m = message.toLowerCase();
-  if (m.includes('username') || m.includes('duplicate') || m.includes('unique') || m.includes('profiles_username')) return 'That username is taken.';
+  if (m.includes('could not find the function') || m.includes('schema cache') || m.includes('does not exist')) {
+    return 'The account database is not set up yet. Your log on this phone is unchanged.';
+  }
+  if (m.includes('duplicate') || m.includes('unique') || m.includes('profiles_username')) return 'That username is taken.';
   if (m.includes('password')) return message;
   if (m.includes('invalid login') || m.includes('invalid credentials') || m.includes('email not confirmed')) {
     return m.includes('not confirmed') ? 'Confirm your email first, then log in.' : 'Those details don’t match.';
@@ -91,7 +94,8 @@ export async function signInWithEmail(id: string, password: string): Promise<Aut
   if (!who.includes('@')) {
     if (!USER_RE.test(who)) return { ok: false, message: 'Those details don’t match.' };
     const found = await supabase.rpc('email_for_username', { lookup: who });
-    if (found.error || typeof found.data !== 'string' || !found.data) return { ok: false, message: 'Those details don’t match.' };
+    if (found.error) return { ok: false, message: friendly(found.error.message) };
+    if (typeof found.data !== 'string' || !found.data) return { ok: false, message: 'Those details don’t match.' };
     email = found.data;
   }
   const { error } = await supabase.auth.signInWithPassword({ email, password });
