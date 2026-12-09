@@ -100,6 +100,12 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   return { ok: true };
 }
 
+/** A usable default from the name the account already has. */
+export function defaultUsername(raw: string | undefined): string {
+  const cleaned = (raw ?? '').trim().replace(/^@/, '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 24);
+  return USER_RE.test(cleaned) ? cleaned : 'friend';
+}
+
 /** Save the username this person chose. Their current automatic name is already theirs. */
 export async function claimUsername(raw: string): Promise<AuthResult> {
   if (!supabase) return { ok: false, message: NOT_CONNECTED };

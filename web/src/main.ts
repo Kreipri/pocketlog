@@ -6,6 +6,12 @@ import '@fontsource/hanken-grotesk/latin-600.css';
 import '@fontsource/shantell-sans/latin-400-italic.css';
 import '@fontsource/shantell-sans/latin-600-italic.css';
 import '@fontsource/gluten/latin-900.css';
+import '@fontsource/dm-mono/latin-400.css';
+import '@fontsource/dm-mono/latin-500.css';
+import '@fontsource/figtree/latin-400.css';
+import '@fontsource/figtree/latin-500.css';
+import '@fontsource/figtree/latin-600.css';
+import '@fontsource/patrick-hand/latin-400.css';
 import './styles.css';
 
 import { actions, go, hooks, nav, scroll, setStore, store, type Screen } from './app';
@@ -18,6 +24,7 @@ import { budgetLocked, currentMode, onMode, setMode } from './data/mode';
 import { loadCircle } from './data/friends';
 import { bindStickerDrag, takeSwallowClick } from './lib/drag';
 import { esc } from './lib/format';
+import { applyType } from './lib/typeface';
 import { setCustomStickers, sticker } from './lib/stickers';
 import { tabbar } from './ui';
 import { budgetGate, feedScreen } from './screens/feed';
@@ -170,6 +177,29 @@ function sync(focus: boolean) {
   else if (sheetHtml) hooks.sheet(null);
   paint(focus);
 }
+
+applyType();
+
+actions.zoom = el => {
+  const post = store.post(el.dataset.id ?? '');
+  const url = post?.photo ? store.photoUrl(post.photo) : undefined;
+  if (!url) return;
+  let box = document.querySelector<HTMLElement>('.lightbox');
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'lightbox';
+    box.hidden = true;
+    document.body.appendChild(box);
+    const close = () => { if (box) box.hidden = true; };
+    box.addEventListener('click', ev => {
+      const t = ev.target as HTMLElement | null;
+      if (t === box || t?.closest('.lightbox-x')) close();
+    });
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape') close(); });
+  }
+  box.innerHTML = `<button type="button" class="lightbox-x" aria-label="Close photo">✕</button><img src="${esc(url)}" alt="${esc(post?.item ?? 'Photo')}">`;
+  box.hidden = false;
+};
 
 app.addEventListener('click', e => {
   const target = e.target as HTMLElement | null;

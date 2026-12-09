@@ -4,6 +4,7 @@
   --hand:'Shantell Sans',cursive;--body:'Hanken Grotesk',system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,monospace;
   --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
 }
+html[data-type="trial"]{--hand:'Patrick Hand',cursive;--body:'Figtree',system-ui,sans-serif;--mono:'DM Mono',ui-monospace,monospace}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{background:var(--mint);color:var(--ink);font-family:var(--body);display:flex;justify-content:center;align-items:center;overscroll-behavior:none;color-scheme:light}
@@ -66,6 +67,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visibl
 .who .more{margin-left:auto;color:var(--muted);letter-spacing:1px;border:none;background:none;padding:6px}
 .ph{position:relative;border-radius:12px;overflow:visible}
 .ph img{width:100%;aspect-ratio:4/3.1;object-fit:cover;border-radius:12px;display:block;background:var(--mint)}
+.zoom{position:absolute;top:8px;right:8px;z-index:4;width:32px;height:32px;border:none;border-radius:50%;background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.18);font:600 16px var(--body)}
+.lightbox{position:fixed;inset:0;z-index:90;background:rgba(16,24,20,.94);display:flex;align-items:center;justify-content:center;padding:24px}
+.lightbox[hidden]{display:none}
+.lightbox img{max-width:100%;max-height:100%;object-fit:contain;border-radius:12px}
+.lightbox-x{position:absolute;top:16px;right:16px;width:40px;height:40px;border:none;border-radius:50%;background:#fff;color:var(--ink);font:600 18px var(--body)}
 .stuck{position:absolute;width:52px;height:52px;left:var(--x);top:var(--y);transform:translate(-50%,-50%) rotate(var(--r));pointer-events:none;z-index:2}
 .stuck svg{width:100%;height:100%;overflow:visible}
 .stuck.mine{pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -293,6 +299,8 @@ svg.chart{display:block;width:100%;overflow:visible}
 .nt.new .e{background:var(--coin)}
 
 /* log sheet */
+#overlay{position:absolute;inset:0;z-index:40;pointer-events:none}
+#overlay:not(:empty){pointer-events:auto}
 .sheet-bg{position:absolute;inset:0;background:rgba(29,43,36,.35);z-index:30;animation:fadein .15s}
 .sheet{position:absolute;left:0;right:0;bottom:0;max-height:94%;background:var(--mint);border-radius:28px 28px 0 0;z-index:31;display:flex;flex-direction:column;animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
@@ -306,8 +314,14 @@ svg.chart{display:block;width:100%;overflow:visible}
 .photo-box .acts label{display:inline-flex;align-items:center;gap:6px;background:var(--mint);border-radius:14px;padding:9px 14px;font:600 13px var(--body);cursor:pointer;position:relative}
 .photo-box input[type=file]{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .photo-prev{position:relative;margin-bottom:12px}
-.photo-prev img{width:100%;max-height:260px;object-fit:cover;border-radius:16px;display:block}
-.photo-prev button{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:none;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.photo-prev img{width:100%;max-height:420px;object-fit:cover;border-radius:16px;display:block;background:var(--mint)}
+.photo-prev img.phone{aspect-ratio:3/4}
+.photo-prev img.square{aspect-ratio:1/1}
+.framepick{display:flex;gap:8px;margin-top:8px}
+.framepick button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px;font:600 13px var(--body)}
+.framepick button.on{background:var(--green);border-color:var(--green);color:#fff}
+.framehint{font:italic 400 13px/1.35 var(--hand);color:var(--deep);margin:8px 2px 0}
+.photo-prev > button{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:none;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 .amt-box{background:#fff;border-radius:18px;padding:12px 14px;margin-bottom:12px;text-align:center}
 .amt-box .big{display:flex;align-items:baseline;justify-content:center;gap:2px;font:600 40px var(--mono);letter-spacing:-.06em}
 .amt-box input{width:7ch;min-width:3ch;border:none;outline:none;background:none;font:inherit;letter-spacing:inherit;color:var(--ink);text-align:left}

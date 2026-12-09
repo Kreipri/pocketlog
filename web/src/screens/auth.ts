@@ -45,7 +45,7 @@ actions.signup = async (_el, ev) => {
   const res = await signUpWithEmail(f.email, f.password);
   if (btn) btn.disabled = false;
   if (!res.ok) { showError(res.message); return; }
-  if (res.pendingEmail) { showError('Check your email to confirm, then log in.'); return; }
+  if (res.pendingEmail) { showError('Check your email to confirm, then log in. A default username will be waiting, and you can change it.'); return; }
 };
 
 actions.login = async (_el, ev) => {

@@ -6,6 +6,7 @@ import { renderSticker, sticker } from '../lib/stickers';
 import { renderLook } from '../lib/avatars';
 import { nameFromFile, shrinkImage } from '../lib/image';
 import { authConfigured, NOT_CONNECTED, signedIn, signOut } from '../lib/auth';
+import { setTypeSet, typeSet } from '../lib/typeface';
 import type { ReminderSettings } from '../data/types';
 
 const KEYS = ['breakfast', 'lunch', 'shopping', 'dinner', 'wrap'] as const;
@@ -34,6 +35,10 @@ actions.budget = el => {
 actions.name = el => {
   const v = (el as HTMLInputElement).value.trim();
   if (v) void store.saveSettings({ name: v.slice(0, 24) });
+};
+actions.typeset = el => {
+  setTypeSet(el.dataset.type === 'trial' ? 'trial' : 'mint');
+  hooks.rerender();
 };
 let armSticker = '';
 actions.addsticker = async el => {
@@ -95,8 +100,11 @@ export function settingsScreen(): Screen {
     return `<div class="row-sw"><div>${meta.emoji} ${meta.label}<small>${hint}</small></div>
       <input class="time" type="time" aria-label="${meta.label} time" data-act="remtime" data-k="${k}" value="${following ? learnedAt : r[k]}" ${following ? 'disabled' : ''}><button class="sw" role="switch" aria-checked="${r.enabled[k]}" aria-label="Enable ${meta.label}" data-act="remkey" data-k="${k}"></button></div>`;
   }).join('');
+  const type = typeSet();
+  const typeCard = `<div class="card set"><div class="ch-h"><h3>Type</h3></div><p class="note" style="margin:0 0 8px">Mint is the current set. Try this swaps the wordmark, the amounts, the captions, and the rest of the interface. The sticker lettering stays.</p><div class="modes" role="group" aria-label="Type"><button type="button" data-act="typeset" data-type="mint" class="${type === 'mint' ? 'on' : ''}" aria-pressed="${type === 'mint'}">Mint</button><button type="button" data-act="typeset" data-type="trial" class="${type === 'trial' ? 'on' : ''}" aria-pressed="${type === 'trial'}">Try this</button></div></div>`;
   const html = `<div class="back"><button class="ib" data-act="back" data-to="#/feed" aria-label="Back">${ICON.back}</button>you</div>
     ${accountCard}
+    ${typeCard}
     <div class="card set">
       ${face}
       <div class="field"><label for="me-name">Name</label><input class="inp" id="me-name" maxlength="24" value="${esc(s.name)}" data-act="name"></div>
