@@ -4,7 +4,6 @@
   --hand:'Shantell Sans',cursive;--body:'Hanken Grotesk',system-ui,sans-serif;--mono:'Azeret Mono',ui-monospace,monospace;
   --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
 }
-html[data-type="trial"]{--hand:'Patrick Hand',cursive;--body:'Figtree',system-ui,sans-serif;--mono:'DM Mono',ui-monospace,monospace}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{background:var(--mint);color:var(--ink);font-family:var(--body);display:flex;justify-content:center;align-items:center;overscroll-behavior:none;color-scheme:light}

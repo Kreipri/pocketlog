@@ -6,12 +6,6 @@ import '@fontsource/hanken-grotesk/latin-600.css';
 import '@fontsource/shantell-sans/latin-400-italic.css';
 import '@fontsource/shantell-sans/latin-600-italic.css';
 import '@fontsource/gluten/latin-900.css';
-import '@fontsource/dm-mono/latin-400.css';
-import '@fontsource/dm-mono/latin-500.css';
-import '@fontsource/figtree/latin-400.css';
-import '@fontsource/figtree/latin-500.css';
-import '@fontsource/figtree/latin-600.css';
-import '@fontsource/patrick-hand/latin-400.css';
 import './styles.css';
 
 import { actions, go, hooks, nav, scroll, setStore, store, type Screen } from './app';
@@ -24,7 +18,6 @@ import { budgetLocked, currentMode, onMode, setMode } from './data/mode';
 import { loadCircle } from './data/friends';
 import { bindStickerDrag, takeSwallowClick } from './lib/drag';
 import { esc } from './lib/format';
-import { applyType } from './lib/typeface';
 import { setCustomStickers, sticker } from './lib/stickers';
 import { tabbar } from './ui';
 import { budgetGate, feedScreen } from './screens/feed';
@@ -177,8 +170,6 @@ function sync(focus: boolean) {
   else if (sheetHtml) hooks.sheet(null);
   paint(focus);
 }
-
-applyType();
 
 actions.zoom = el => {
   const post = store.post(el.dataset.id ?? '');

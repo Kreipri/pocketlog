@@ -2,7 +2,7 @@
 
 A mobile-first, offline budget diary. An optional photo turns a spend into a receipt post. Amounts can stay private to friends. Stickers, comments, points and a forgiving streak sit on top of the log.
 
-The look follows the Soft mint brand: flat mint background, Azeret Mono for money, Hanken Grotesk for UI, Shantell Sans for captions, die-cut stickers and a stamp-and-receipt logo.
+The look follows the Soft mint brand: flat mint background, Azeret Mono for the wordmark and the amounts, Hanken Grotesk for the interface, Shantell Sans for captions, die-cut stickers and a stamp-and-receipt logo.
 
 ## Run
 
@@ -31,7 +31,6 @@ npm run icons     # rebuild PWA icons from public/favicon.svg
 - **Account** — log in with email and password, or with Google, once a Supabase project is connected. Until then the screens explain that, and nothing on the phone is sent anywhere. After sign-up, a default username is ready. Keep it, or type your own, then the face, then My budget.
 - **Opened post** — reactions, comments, and for your own posts a friend/owner preview, the private toggle, and Edit this receipt. Tap the expand control on a photo to see it large.
 - **Log** — the green + button. Photo from the camera or a file, cropped to a phone portrait or a square, or no photo. Amount, category, optional caption, private toggle, date.
-- **Type** — on You, Mint is the current set. Try this switches the wordmark, amounts, captions, and interface type. The sticker lettering stays.
 - **Stats, calendar, history, saved** — the money screens from the tracker prototype.
 - **Notices and you** — reminder voice, and the name, budget and reminder times. These two screens were not in the static prototypes.
 
