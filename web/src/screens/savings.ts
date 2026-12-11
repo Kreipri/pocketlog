@@ -1,5 +1,6 @@
 import { actions, hooks, store, type Screen } from '../app';
 import { monthStats, todayKey } from '../data/selectors';
+import { currencySymbol } from '../lib/currency';
 import { addMonths, esc, money, mon3, monthKey, monthName } from '../lib/format';
 import { STICKERS, sticker } from '../lib/stickers';
 import { bindTips, head } from '../ui';
@@ -39,8 +40,8 @@ function openDeposit() {
   const have = savedOf(g.id);
   hooks.sheet(`<div class="sheet-h"><h2>add to ${esc(g.name)}</h2><button class="ib" data-act="depcancel" aria-label="Close">✕</button></div>
     <form class="sheet-b" data-form="deposit">
-      <div class="amt-box"><div class="k">${money(have)} of ${money(g.targetCents)}</div><div class="big">$<input id="dep-amt" inputmode="decimal" placeholder="0.00" value="${esc(depositAmt)}" aria-label="Amount to add" autocomplete="off"></div></div>
-      <div class="sweep"><div class="opts">${[10, 20, 50, 100].map(n => `<button type="button" data-act="depamt" data-v="${n}">$${n}</button>`).join('')}</div></div>
+      <div class="amt-box"><div class="k">${money(have)} of ${money(g.targetCents)}</div><div class="big">${currencySymbol()}<input id="dep-amt" inputmode="decimal" placeholder="0.00" value="${esc(depositAmt)}" aria-label="Amount to add" autocomplete="off"></div></div>
+      <div class="sweep"><div class="opts">${[10, 20, 50, 100].map(n => `<button type="button" data-act="depamt" data-v="${n}">${currencySymbol()}${n}</button>`).join('')}</div></div>
       <button class="btn block" type="submit" style="margin-top:14px" ${parseMoney(depositAmt) > 0 ? '' : 'disabled'}>Add ${parseMoney(depositAmt) > 0 ? money(parseMoney(depositAmt)) : ''}</button>
     </form>`);
   const inp = document.querySelector<HTMLInputElement>('#dep-amt');
@@ -118,7 +119,7 @@ export function savingsScreen(): Screen {
   const html = `${head('saved')}
     <div class="card"><div class="jarrow"><svg class="s" viewBox="0 0 60 60" aria-hidden="true" style="filter:drop-shadow(0 2px 3px rgba(20,60,40,.25))">${STICKERS.saved.svg}</svg><div><div class="k">Total saved</div><div class="hero" style="font-size:32px">${money(total)}</div><div class="d down" style="font:600 12px var(--body)">▲ ${money(thisMonth)} this month</div></div></div>
       ${sweep}</div>
-    <div class="card" id="saveline"><div class="ch-h"><h3>Savings over time</h3><span>USD · 6 months</span></div>
+    <div class="card" id="saveline"><div class="ch-h"><h3>Savings over time</h3><span>${store.settings().currency} · 6 months</span></div>
       <svg class="chart" viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Savings over the last 6 months">${grid}<path d="${path}L${x(5)} ${y(0)}L${x(0)} ${y(0)}Z" fill="#1FA77A" opacity=".12"/><path d="${path}" fill="none" stroke="#1FA77A" stroke-width="2.4" stroke-linejoin="round"/>${dots}<text x="${x(5) - 8}" y="${y(last) - 8}" text-anchor="end" style="font-family:var(--mono)" font-size="9" font-weight="600" fill="#1D2B24">${money(series[5])}</text>${hits}${labs}</svg>
       <div class="tip"></div></div>
     <div class="card"><div class="ch-h"><h3>Goals</h3><span>${goals.length} active</span></div>

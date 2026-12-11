@@ -2,7 +2,7 @@ import { store } from './app';
 import { avatar } from './lib/avatars';
 import { defaultSpot, renderSticker, STICKER_KEYS, stickerName } from './lib/stickers';
 import { CAT, type Post } from './data/types';
-import { ago, esc, money, receiptDate, num } from './lib/format';
+import { ago, esc, money, receiptDate } from './lib/format';
 
 export const ICON = {
   feed: '<svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="4" stroke="currentColor" stroke-width="2"/><path d="M4 14l4-3 4 3 3-2 5 4" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
@@ -104,7 +104,7 @@ export function receiptCard(p: Post, o: CardOpts = {}): string {
   const visible = !p.private || (isMine && !o.asFriend);
   const ownerNote = isMine && p.private && !o.asFriend;
   const counts = reactionCounts(p);
-  const amt = visible ? `$${num(p.cents)}` : '<span class="priv">🔒 private</span>';
+  const amt = visible ? money(p.cents) : '<span class="priv">🔒 private</span>';
   const name = isMine ? 'You' : store.userName(p.userId);
   const open = `data-go="#/post/${p.id}"`;
   const head = `<div class="who">${avatar(p.userId)}<div><div class="nm">${esc(name)}</div><div class="tm">${ago(p.loggedAt, store.now().getTime())}</div></div>${o.open ? '' : `<button class="more" ${open} aria-label="Open post">···</button>`}</div>`;
@@ -116,12 +116,12 @@ export function receiptCard(p: Post, o: CardOpts = {}): string {
 
   const go = o.open ? '' : ` data-go="#/post/${p.id}" role="link" tabindex="0"`;
   if (!p.photo) {
-    const big = visible ? `$${num(p.cents)}` : '<span class="priv">🔒 private</span>';
+    const big = visible ? money(p.cents) : '<span class="priv">🔒 private</span>';
     return `<article class="post"${go}><div class="rc slipc" style="--n:42%;border-radius:18px 18px 0 0">${head}<div class="tt">— QUICK LOG —</div><div class="big">${big}</div><div class="cut"></div>${lines}${cap}<div class="barcode" aria-hidden="true"></div>${bar}${mini}</div><div class="zz"></div></article>`;
   }
   const stuck = stuckMarkup(p, o.pop ?? null);
   const zoom = `<button type="button" class="zoom" data-act="zoom" data-id="${esc(p.id)}" aria-label="Expand photo">⤢</button>`;
-  return `<article class="post"${go}><div class="rc">${head}<div class="ph" data-post="${esc(p.id)}"><img src="${store.photoUrl(p.photo) ?? ''}" alt="${esc(p.item)}" loading="lazy">${zoom}${stuck}</div><div class="cut"></div>${lines}${cap}${bar}${mini}</div></article>`;
+  return `<article class="post"${go}><div class="rc">${head}<div class="ph" data-post="${esc(p.id)}"><img src="${store.photoUrl(p.photo) ?? ''}" alt="${esc(p.item)}" loading="lazy">${zoom}${stuck}</div><div class="cut"></div>${lines}${cap}<div class="barcode" aria-hidden="true"></div>${bar}${mini}</div></article>`;
 }
 
 /** compact "who did what" money text used in lists */

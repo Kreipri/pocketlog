@@ -4,6 +4,7 @@ import { DEFAULT_LOOK } from '../lib/avatars';
 import { defaultSpot, isBuiltIn, stickerName as labelFor } from '../lib/stickers';
 import { buildSeed, type Seed } from './seed';
 import { kvGet, kvSet, kvDel } from './idb';
+import { knownCurrency } from '../lib/currency';
 import { dayKey } from '../lib/format';
 
 export const DEFAULT_REMINDERS: ReminderSettings = {
@@ -192,6 +193,7 @@ export class LocalStore implements DataStore {
       settings: {
         name: saved?.settings?.name || 'Bea',
         budgetCents: saved?.settings?.budgetCents ?? 100000,
+        currency: knownCurrency(saved?.settings?.currency),
         reminders,
         look,
         people: peopleOf(saved?.settings),
@@ -497,6 +499,7 @@ export class LocalStore implements DataStore {
           enabled: { ...DEFAULT_REMINDERS.enabled, ...extra.reminders?.enabled },
         },
       };
+      this.st.settings.currency = knownCurrency(this.st.settings.currency);
     }
 
     const remoteEntryIds = new Set(remote.logs.map(l => l.post.id));
