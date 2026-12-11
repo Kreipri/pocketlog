@@ -13,6 +13,7 @@ import { attachAccount, attachedUser, detachAccount, setupStep } from './data/ac
 import { LocalStore } from './data/localStore';
 import { reminderMessage, reminderTimes, todayKey } from './data/selectors';
 import { setMeLook } from './lib/avatars';
+import { setCurrency } from './lib/currency';
 import { authFailure, signedIn, supabase, takeAuthError } from './lib/auth';
 import { budgetLocked, currentMode, onMode, setMode } from './data/mode';
 import { loadCircle } from './data/friends';
@@ -119,6 +120,7 @@ function paint(focus: boolean) {
   const shown = logging ? behind : hash;
   const route = parse(shown);
   setMeLook(store.settings().look);
+  setCurrency(store.settings().currency);
   setCustomStickers(store.customStickers().map(s => ({ id: s.id, name: s.name, url: store.customStickerUrl(s.id) })));
   const scr = screenFor(route.name, route.id);
   const key = `${route.name}:${route.id ?? ''}`;

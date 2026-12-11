@@ -1,6 +1,7 @@
 import { actions, back, go, hooks, scroll, store } from '../app';
 import { CATS, type CatKey } from '../data/types';
 import { dayKey, esc, money } from '../lib/format';
+import { currencySymbol } from '../lib/currency';
 import { sticker } from '../lib/stickers';
 import { frameImage, type PhotoFrame } from '../lib/image';
 import { budgetLocked, currentMode } from '../data/mode';
@@ -50,7 +51,7 @@ function render() {
   hooks.sheet(`<div class="sheet-h"><h2>${title}</h2><button class="ib" data-act="logclose" aria-label="Close">✕</button></div>
   <form class="sheet-b" data-form="log" novalidate>
     ${photo}
-    <div class="amt-box"><div class="k">Amount</div><div class="big">$<input id="l-amt" inputmode="decimal" placeholder="0.00" value="${esc(d.amount)}" aria-label="Amount in dollars" autocomplete="off"></div></div>
+    <div class="amt-box"><div class="k">Amount</div><div class="big">${currencySymbol()}<input id="l-amt" inputmode="decimal" placeholder="0.00" value="${esc(d.amount)}" aria-label="Amount" autocomplete="off"></div></div>
     <div class="field"><label for="l-item">What was it?</label><input class="inp" id="l-item" placeholder="e.g. Poke bowl" value="${esc(d.item)}" maxlength="40" autocomplete="off"></div>
     <div class="lbl" style="margin-bottom:6px">Category</div>
     <div class="catpick" role="group" aria-label="Category">${CATS.map(c => `<button type="button" data-act="logcat" data-k="${c.k}" class="${d.cat === c.k ? 'on' : ''}" aria-pressed="${d.cat === c.k}"><i style="background:${c.c}"></i>${c.n}</button>`).join('')}</div>

@@ -58,7 +58,7 @@ export function calendarScreen(): Screen {
 
   const html = `${head('calendar', monthNav(monthName(mk), mk <= addMonths(cur, -18), mk >= cur))}
     <div class="card"><div class="cal">${cells}</div>
-      <div class="scale">less${SEQ.map(c => `<i style="background:${c}"></i>`).join('')}more · $ per day</div></div>
+      <div class="scale">less${SEQ.map(c => `<i style="background:${c}"></i>`).join('')}more · ${store.settings().currency} per day</div></div>
     <div class="card"><div class="ch-h"><h3>${monthName(mk).slice(0, 3)} ${selN}${when}</h3><span style="font-weight:600;color:var(--ink);font-size:13px">${money(dayTotal)}</span></div>
       <div class="dayl">${list}</div></div>
     <div class="card"><div class="streak"><svg viewBox="0 0 60 60" width="46" height="46" aria-hidden="true" style="overflow:visible;flex:none;filter:drop-shadow(0 2px 3px rgba(20,60,40,.25))">${STICKERS.love.svg}</svg><div><div class="k">Logging streak</div><div class="big">${sk.count} day${sk.count === 1 ? '' : 's'}</div></div><div class="pts"><div class="k">Points</div><b>${totalPoints(store)}</b></div></div>

@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { metadataUsername, setSignedIn, setUsernameChosen, supabase, usernameIsChosen } from '../lib/auth';
+import { knownCurrency } from '../lib/currency';
 import { blobToDataUrl, dataUrlToBlob } from '../lib/image';
 import type { AvatarLook, Post, Reaction, Settings } from './types';
 import { LocalStore, type AccountSync, type RemoteBundle } from './localStore';
@@ -156,7 +157,7 @@ function syncFor(userId: string): AccountSync {
       const { error } = await sb.from('profiles').update({
         display_name: s.name,
         look: s.look,
-        settings: { budgetCents: s.budgetCents, reminders: s.reminders, people: s.people ?? [] },
+        settings: { budgetCents: s.budgetCents, currency: knownCurrency(s.currency), reminders: s.reminders, people: s.people ?? [] },
         updated_at: stamp(),
       }).eq('id', userId);
       if (error) throw new Error(error.message);
