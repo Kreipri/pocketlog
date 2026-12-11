@@ -2,7 +2,7 @@ import { actions, hooks, store, type Screen } from '../app';
 import { avatar } from '../lib/avatars';
 import { logoIcon, WORDMARK } from '../lib/logo';
 import { dayLabel, esc, longDay, money, addDays } from '../lib/format';
-import { notices, todayKey } from '../data/selectors';
+import { allowanceSnapshot, notices, todayKey } from '../data/selectors';
 import { addFriend, removeFriend } from '../data/friends';
 import { currentMode, setMode } from '../data/mode';
 import { LocalStore } from '../data/localStore';
@@ -103,6 +103,18 @@ function openDayReceipt(date: string) {
     <div class="sheet-b"><article class="till"><h3>${label}</h3><p class="when">${esc(longDay(date))}</p>${rows}<div class="till-foot"><span>${posts.length} item${posts.length === 1 ? '' : 's'}</span><span>Yours ${money(mine)}</span></div>${hidden ? '<p class="till-note">A private amount stays off this total.</p>' : ''}<p class="till-thanks">thank you ✿</p>${tillCode(date)}</article></div>`);
 }
 
+function spentOf(spent: number, allowance: number): string {
+  return `${money(spent)} / ${allowance > 0 ? money(allowance) : '0'}`;
+}
+
+/** Today, this week, and this month. The week cap is the seven weekday allowances added up. */
+function allowanceLines(): string {
+  const a = allowanceSnapshot(store);
+  const row = (label: string, spent: number, allowance: number) =>
+    `<p><span>${label}</span><b>${spentOf(spent, allowance)}</b></p>`;
+  return `<div class="allow" aria-label="Spent and allowance">${row('Today', a.todaySpent, a.todayAllowance)}${row('This week', a.weekSpent, a.weekAllowance)}${row('This month', a.monthSpent, a.monthAllowance)}</div>`;
+}
+
 function feedTop(): string {
   const lastSeen = store.getFlag('notifSeen') ?? '';
   const unread = notices(store).some(n => n.at > lastSeen);
@@ -154,10 +166,11 @@ export function feedScreen(): Screen {
   lastPop = null;
 
   const fnote = filter ? `<div class="filt">showing ${esc(store.userName(filter))} <button data-act="clearfilter">clear</button></div>` : '';
+  const allow = allowanceLines();
   const add = !store.isDemo() && signedIn()
     ? `<form class="addfriend" data-form="friend"><label for="friend-name">Add a friend</label><input class="inp" id="friend-name" name="friend" placeholder="Their name" maxlength="24" aria-label="Friend name"><button class="btn" type="submit">Add</button></form>${friendMsg ? `<p class="friend-err" role="alert">${esc(friendMsg)}</p>` : ''}`
     : '';
   const more = `<button class="more-btn" data-go="#/history">see older receipts in history</button>`;
-  return { html: top + crew + add + hint + fnote + body + (filter ? '' : more), tab: 'feed' };
+  return { html: top + crew + add + hint + fnote + allow + body + (filter ? '' : more), tab: 'feed' };
 }
 

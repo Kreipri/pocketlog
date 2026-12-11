@@ -54,6 +54,15 @@ export interface ReminderSettings {
   useLearned: boolean; // follow the times you usually log at
   enabled: Record<'breakfast' | 'lunch' | 'shopping' | 'dinner' | 'wrap', boolean>;
 }
-export interface Settings { name: string; budgetCents: number; currency: string; reminders: ReminderSettings; look: AvatarLook; people: Person[] }
+export interface Settings {
+  name: string;
+  budgetCents: number;
+  currency: string;
+  /** Monday through Sunday, in cents. 0 means that weekday has no allowance. */
+  allowanceCents: number[];
+  reminders: ReminderSettings;
+  look: AvatarLook;
+  people: Person[];
+}
 
 export interface Notice { id: string; at: string; emoji: string; text: string; postId?: string }

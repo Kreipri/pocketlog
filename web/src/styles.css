@@ -52,6 +52,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visibl
 /* day separators */
 .day{display:flex;align-items:center;gap:8px;width:100%;margin:2px 2px 10px;padding:0;border:none;background:none;text-align:left;cursor:pointer;font:500 10.5px var(--mono);letter-spacing:.06em;color:var(--muted)}
 .day b{font:600 italic 15px var(--hand);letter-spacing:0;color:var(--green)}
+.allow{margin:2px 2px 10px}
+.allow p{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0;padding:1px 0}
+.allow span{font:600 italic 15px var(--hand);color:var(--green)}
+.allow b{font:600 13px var(--mono);letter-spacing:-.03em;color:var(--ink)}
 .day span{flex:1;border-top:1.5px dashed var(--line)}
 .day em{font:500 10.5px var(--mono);font-style:normal;letter-spacing:.06em}
 .till{background:#fff;border-radius:18px;padding:18px 14px 16px;color:var(--ink)}
@@ -277,6 +281,9 @@ svg.chart{display:block;width:100%;overflow:visible}
 .set .row-sw:first-of-type{border-top:none}
 .field{display:grid;gap:4px;margin-bottom:12px}
 .field label,.lbl{font:500 10px var(--mono);letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.field .wdays{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.field .wdays label{display:flex;align-items:center;justify-content:space-between;gap:12px;font:500 14px/1.2 var(--body);letter-spacing:0;text-transform:none;color:var(--ink)}
+.field .wdays .inp{width:7.5rem}
 .inp{width:100%;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:10px 12px;font:500 16px var(--body);color:var(--ink)}
 .inp.mono{font-family:var(--mono);letter-spacing:-.03em}
 .time{border:1.5px solid var(--line);border-radius:10px;padding:5px 8px;font:500 14px var(--mono);background:#fff;color:var(--ink)}

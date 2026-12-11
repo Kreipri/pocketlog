@@ -6,6 +6,7 @@ import { renderSticker, sticker } from '../lib/stickers';
 import { renderLook } from '../lib/avatars';
 import { nameFromFile, shrinkImage } from '../lib/image';
 import { authConfigured, NOT_CONNECTED, signedIn, signOut } from '../lib/auth';
+import { allowanceCentsOf, WEEKDAYS } from '../lib/allowance';
 import { CURRENCIES, currencySymbol, knownCurrency } from '../lib/currency';
 import type { ReminderSettings } from '../data/types';
 
@@ -31,6 +32,16 @@ actions.remtime = el => {
 actions.budget = el => {
   const n = parseFloat((el as HTMLInputElement).value);
   if (isFinite(n) && n >= 0 && n < 1e7) void store.saveSettings({ budgetCents: Math.round(n * 100) });
+};
+actions.allowance = el => {
+  const i = Number(el.dataset.day);
+  if (!Number.isInteger(i) || i < 0 || i >= WEEKDAYS.length) return;
+  const raw = (el as HTMLInputElement).value.trim();
+  const n = raw === '' ? 0 : parseFloat(raw);
+  if (!isFinite(n) || n < 0 || n >= 1e7) return;
+  const next = allowanceCentsOf(store.settings().allowanceCents);
+  next[i] = Math.round(n * 100);
+  void store.saveSettings({ allowanceCents: next });
 };
 actions.currency = el => {
   void store.saveSettings({ currency: knownCurrency((el as HTMLSelectElement).value) });
@@ -106,6 +117,10 @@ export function settingsScreen(): Screen {
       <div class="field"><label for="me-name">Name</label><input class="inp" id="me-name" maxlength="24" value="${esc(s.name)}" data-act="name"></div>
       <div class="field"><label for="me-cur">Currency</label><select class="inp" id="me-cur" data-act="currency" aria-label="Currency">${CURRENCIES.map(c => `<option value="${c.code}" ${knownCurrency(s.currency) === c.code ? 'selected' : ''}>${c.code} · ${esc(c.name)}</option>`).join('')}</select><p class="note" style="margin:8px 0 0">The symbol changes. Amounts stay the numbers you logged.</p></div>
       <div class="field"><label for="me-budget">Monthly budget (${currencySymbol()})</label><input class="inp mono" id="me-budget" inputmode="decimal" value="${(s.budgetCents / 100).toFixed(2)}" data-act="budget" aria-label="Monthly budget"></div>
+      <div class="field"><span class="lbl">Daily allowance (${currencySymbol()})</span><p class="note" style="margin:0">Monday through Sunday. A blank day is 0. The week on the feed adds these seven up.</p><div class="wdays">${WEEKDAYS.map((name, i) => {
+        const cents = allowanceCentsOf(s.allowanceCents)[i] ?? 0;
+        return `<label>${name}<input class="inp mono" inputmode="decimal" value="${cents ? (cents / 100).toFixed(2) : ''}" data-act="allowance" data-day="${i}" aria-label="${name} allowance"></label>`;
+      }).join('')}</div></div>
       <p class="note" style="margin:0 0 8px">10 points for logging, +5 with a photo, +5 when you log it the same day. A missed day spends a streak saver instead of breaking the run.</p>
     </div>
     <div class="card set">
