@@ -21,7 +21,7 @@ npm run typecheck
 npm run icons     # rebuild PWA icons from public/favicon.svg
 ```
 
-`dist/` is a static site. It can be hosted on any static host. Paths are relative, so a sub-path works too. The build includes a web app manifest and a service worker that caches the app shell, fonts and sample photos for offline use.
+`dist/` is a static site. It can be hosted on any static host. Paths are relative, so a sub-path works too. The build includes a web app manifest and a service worker that caches the app shell, fonts and sample photos for offline use. An open tab or a home-screen icon reloads once when a new build takes over, so it does not keep the previous interface.
 
 ## What’s in the app
 

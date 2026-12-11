@@ -34,6 +34,31 @@ import { usernameScreen } from './screens/username';
 import { settingsScreen } from './screens/settings';
 import { statsScreen } from './screens/stats';
 
+/** Reload once when a newer service worker takes control. A first install does not reload. */
+function followServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const key = 'pocketlog-sw-reload';
+  const justReloaded = sessionStorage.getItem(key) === '1';
+  if (justReloaded) sessionStorage.removeItem(key);
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || justReloaded) return;
+    window.setTimeout(() => {
+      if (sessionStorage.getItem(key) === '1') return;
+      sessionStorage.setItem(key, '1');
+      window.location.reload();
+    }, 800);
+  });
+  const check = () => {
+    navigator.serviceWorker.getRegistration().then(reg => reg?.update()).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') check();
+  });
+  window.addEventListener('pageshow', check);
+}
+followServiceWorker();
+
 const app = document.getElementById('app')!;
 const stage = document.createElement('div');
 const overlay = document.createElement('div');
