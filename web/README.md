@@ -25,12 +25,13 @@ npm run icons     # rebuild PWA icons from public/favicon.svg
 
 ## What’s in the app
 
-- **Sample and My budget** — Sample is the demo (Mika, Jo, Sam, Lou, Rin). It is labeled Sample and does not change the real budget. My budget is the signed-in log. Signed out, a person can open Sample or sign in.
-- **Feed** — friends, receipt cards (photo or quick-log slip), private amounts, sticker reactions. Hold a sticker and drag it onto a photo. Tap one that’s already there to peel it off. The first time, the feed says how.
+- **Sample and My budget** — Sample is the demo (Mika, Jo, Sam, Lou, Rin). It does not change the real budget. My budget is the signed-in log. The wordmark opens the menu that switches them. Signed out, My budget asks for a sign-in.
+- **Feed** — friends, receipt cards (photo or quick-log slip), private amounts, sticker reactions. Hold a sticker and drag it onto a photo. Tap one that’s already there to peel it off. The first time, the feed says how. Tap a day to open that day’s receipt: each spend with a small photo, your total, and a barcode.
 - **Your face and your stickers** — after you sign in and pick a username, pocketlog asks for hair, colours, and a display name, and saves them on the account. Sample does not ask. Later, the face in My budget’s friends row and Edit your face in You open the same screen. Add a sticker from a photo. Built-in stickers stay.
 - **Account** — log in with email and password, or with Google, once a Supabase project is connected. Until then the screens explain that, and nothing on the phone is sent anywhere. After sign-up, a default username is ready. Keep it, or type your own, then the face, then My budget.
-- **Opened post** — reactions, comments, and for your own posts a friend/owner preview, the private toggle, and Edit this receipt. Tap the expand control on a photo to see it large.
-- **Log** — the green + button. Photo from the camera or a file, cropped to a phone portrait or a square, or no photo. Amount, category, optional caption, private toggle, date.
+- **Opened post** — reactions, comments, and for your own posts Edit this receipt. The edit sheet shows what a friend sees, next to the private switch. Tap the expand control on a photo to see it large.
+- **Log** — the green + button. Back camera or a file from the library, then rotate, flip, and a phone or square crop. Flash stays on the phone. Amount, category, optional caption, private toggle, date.
+- **Currency** — on You, next to the monthly budget. It changes the symbol. Amounts stay the numbers you logged.
 - **Stats, calendar, history, saved** — the money screens from the tracker prototype.
 - **Notices and you** — reminder voice, and the name, budget and reminder times. These two screens were not in the static prototypes.
 

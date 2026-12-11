@@ -24,6 +24,29 @@ export async function frameImage(file: Blob, frame: PhotoFrame, max = 1100, qual
   }
 }
 
+/** Quarter-turns and an optional mirror, from the original pixels. 0 and no flip returns the same blob. */
+export async function orientImage(file: Blob, quarter: number, flip: boolean): Promise<Blob> {
+  const q = ((quarter % 4) + 4) % 4;
+  if (q === 0 && !flip) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const swap = q % 2 === 1;
+    const c = document.createElement('canvas');
+    c.width = swap ? bmp.height : bmp.width;
+    c.height = swap ? bmp.width : bmp.height;
+    const ctx = c.getContext('2d');
+    if (!ctx) { bmp.close(); return file; }
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate(q * Math.PI / 2);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+    bmp.close();
+    return await new Promise<Blob>((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/jpeg', 0.92));
+  } catch {
+    return file;
+  }
+}
+
 /** Downscale a photo so it stays small on this phone and in an account row. */
 export async function shrinkImage(file: Blob, max = 1100, quality = 0.82): Promise<Blob> {
   try {

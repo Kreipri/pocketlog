@@ -80,7 +80,7 @@ export function statsScreen(): Screen {
       ${leftLine}${note}</div>
     <div class="minis"><div class="card"><div class="k">vs ${monthName(prev.mk)}</div>${vs}</div>
       <div class="card"><div class="k">Avg / day</div><div class="v">${money(Math.round(avg))}</div><div class="d" style="color:var(--muted)">budget ${money(Math.round(perDay))}</div></div></div>
-    <div class="card" id="daily"><div class="ch-h"><h3>Daily spending</h3><span>USD · ${monthName(mk).slice(0, 3)}</span></div>
+    <div class="card" id="daily"><div class="ch-h"><h3>Daily spending</h3><span>${store.settings().currency} · ${monthName(mk).slice(0, 3)}</span></div>
       <svg class="chart" viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Daily spending in ${monthName(mk)}">${grid}${bars}${paceLine}${ticks}</svg>
       <div class="tip"></div></div>
     <div class="card"><div class="ch-h"><h3>By category</h3><span>${money(st.total)}</span></div>
