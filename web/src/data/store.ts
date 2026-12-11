@@ -29,6 +29,8 @@ export interface DataStore {
   photoUrl(ref: string | undefined): string | undefined;
 
   addEntry(e: NewEntry): Promise<Post>;
+  /** Change your own receipt. Omit photoBlob to leave the photo as it is. */
+  updateEntry(id: string, e: NewEntry): Promise<void>;
   setPrivate(id: string, priv: boolean): Promise<void>;
   deleteEntry(id: string): Promise<void>;
   /** Tap a tray sticker: add it at its default spot, or peel it off. */

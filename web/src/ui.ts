@@ -120,7 +120,8 @@ export function receiptCard(p: Post, o: CardOpts = {}): string {
     return `<article class="post"${go}><div class="rc slipc" style="--n:42%;border-radius:18px 18px 0 0">${head}<div class="tt">— QUICK LOG —</div><div class="big">${big}</div><div class="cut"></div>${lines}${cap}<div class="barcode" aria-hidden="true"></div>${bar}${mini}</div><div class="zz"></div></article>`;
   }
   const stuck = stuckMarkup(p, o.pop ?? null);
-  return `<article class="post"${go}><div class="rc">${head}<div class="ph" data-post="${esc(p.id)}"><img src="${store.photoUrl(p.photo) ?? ''}" alt="${esc(p.item)}" loading="lazy">${stuck}</div><div class="cut"></div>${lines}${cap}${bar}${mini}</div></article>`;
+  const zoom = `<button type="button" class="zoom" data-act="zoom" data-id="${esc(p.id)}" aria-label="Expand photo">⤢</button>`;
+  return `<article class="post"${go}><div class="rc">${head}<div class="ph" data-post="${esc(p.id)}"><img src="${store.photoUrl(p.photo) ?? ''}" alt="${esc(p.item)}" loading="lazy">${zoom}${stuck}</div><div class="cut"></div>${lines}${cap}${bar}${mini}</div></article>`;
 }
 
 /** compact "who did what" money text used in lists */

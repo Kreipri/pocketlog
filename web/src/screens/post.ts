@@ -4,6 +4,7 @@ import { esc, ago } from '../lib/format';
 import { ICON, receiptCard, stickerButtons } from '../ui';
 import { renderSticker } from '../lib/stickers';
 import { lastPop, setPop } from './feed';
+import { openLog } from './log';
 import { pointsFor } from '../data/selectors';
 
 let asFriend = false;
@@ -13,6 +14,7 @@ let scrollEnd = false;
 let armId = '';
 
 actions.viewas = el => { asFriend = el.dataset.v === 'friend'; hooks.rerender(); };
+actions.editpost = () => { if (curId) openLog(curId); };
 actions.setprivate = el => { const p = store.post(curId); if (p) void store.setPrivate(curId, !p.private); void el; };
 actions.delete = () => {
   if (armId !== curId) { armId = curId; hooks.rerender(); return; }
@@ -40,6 +42,7 @@ export function postScreen(id: string): Screen {
   const owner = mine ? `<div class="owner"><div><div class="k" style="margin-bottom:6px">Preview</div><div class="seg" role="group" aria-label="Preview as"><button class="${asFriend ? '' : 'on'}" data-act="viewas" data-v="me" aria-pressed="${!asFriend}">As you</button><button class="${asFriend ? 'on' : ''}" data-act="viewas" data-v="friend" aria-pressed="${asFriend}">As a friend</button></div></div>
     <div class="row-sw"><div>Hide amount from friends<small>Friends see “🔒 private” instead of the number.</small></div><button class="sw" role="switch" aria-checked="${p.private}" aria-label="Hide amount from friends" data-act="setprivate"></button></div>
     <div class="lbl">+${pointsFor(p)} points earned</div>
+    <button class="btn block" type="button" data-act="editpost">Edit this receipt</button>
     <button class="linkbtn" data-act="delete">${armId === p.id ? 'Tap again to delete' : 'Delete this receipt'}</button></div>` : '';
   const tray = `<div class="tray"><h4>stick a reaction</h4><p class="draghint">Drag one onto the photo. Tap a sticker that’s already there to peel it off.</p><div class="row">${stickerButtons(p.id, true)}</div></div>`;
   const rx = p.reactions.map(r => `<span>${avatar(r.userId, '')}${r.userId === 'me' ? 'You' : esc(store.userName(r.userId))}${renderSticker(r.sticker, 's')}</span>`).join('');

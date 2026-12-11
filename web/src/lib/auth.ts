@@ -35,12 +35,19 @@ export function authRedirect(): string {
 }
 
 export function takeAuthError(): string | null {
-  const q = new URLSearchParams(window.location.search);
-  const desc = q.get('error_description');
-  if (!q.get('error') && !desc) return null;
+  const search = new URLSearchParams(window.location.search);
+  const hashBody = window.location.hash.replace(/^#/, '');
+  const hashIsAuth = hashBody.startsWith('error') || hashBody.includes('error_description') || hashBody.includes('error_code');
+  const hash = hashIsAuth ? new URLSearchParams(hashBody) : new URLSearchParams();
+  const desc = search.get('error_description') || hash.get('error_description');
+  const err = search.get('error') || hash.get('error') || hash.get('error_code');
+  if (!err && !desc) return null;
   const url = new URL(window.location.href);
-  url.search = '';
-  history.replaceState(null, '', url.pathname + url.hash);
+  url.searchParams.delete('error');
+  url.searchParams.delete('error_description');
+  url.searchParams.delete('error_code');
+  if (hashIsAuth) url.hash = '#/login';
+  history.replaceState(null, '', url.pathname + url.search + url.hash);
   return (desc ?? 'Sign-in didn’t finish.').replace(/\+/g, ' ');
 }
 
@@ -48,6 +55,21 @@ export type AuthResult = { ok: true; pendingEmail?: boolean } | { ok: false; mes
 
 const USER_RE = /^[A-Za-z0-9_]{2,24}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** The person picked this username. The profile trigger's automatic name does not count. */
+let usernameChosen = false;
+export function usernameIsChosen(): boolean { return usernameChosen; }
+export function setUsernameChosen(next: boolean) { usernameChosen = next; }
+
+export function metadataUsername(meta: unknown): string | null {
+  if (!meta || typeof meta !== 'object') return null;
+  const name = (meta as { username?: unknown }).username;
+  return typeof name === 'string' && USER_RE.test(name) ? name : null;
+}
+
+export function authFailure(message: string): string {
+  return friendly(message);
+}
 
 function friendly(message: string): string {
   const m = message.toLowerCase();
@@ -63,26 +85,46 @@ function friendly(message: string): string {
   return 'Couldn’t finish that. Your log on this phone is unchanged.';
 }
 
-export async function signUpWithEmail(email: string, username: string, password: string): Promise<AuthResult> {
+export async function signUpWithEmail(email: string, password: string): Promise<AuthResult> {
   if (!supabase) return { ok: false, message: NOT_CONNECTED };
   const mail = email.trim();
-  const user = username.trim();
   if (!EMAIL_RE.test(mail)) return { ok: false, message: 'Enter an email address.' };
-  if (!USER_RE.test(user)) return { ok: false, message: 'Username: 2–24 letters, numbers, or underscores.' };
   if (password.length < 6) return { ok: false, message: 'Password should be at least 6 characters.' };
-  const avail = await supabase.rpc('username_available', { lookup: user });
-  if (avail.error) return { ok: false, message: friendly(avail.error.message) };
-  if (avail.data === false) return { ok: false, message: 'That username is taken.' };
   const { data, error } = await supabase.auth.signUp({
     email: mail,
     password,
-    options: {
-      data: { username: user, display_name: user },
-      emailRedirectTo: authRedirect(),
-    },
+    options: { emailRedirectTo: authRedirect() },
   });
   if (error) return { ok: false, message: friendly(error.message) };
   if (!data.session) return { ok: true, pendingEmail: true };
+  return { ok: true };
+}
+
+/** A usable default from the name the account already has. */
+export function defaultUsername(raw: string | undefined): string {
+  const cleaned = (raw ?? '').trim().replace(/^@/, '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 24);
+  return USER_RE.test(cleaned) ? cleaned : 'friend';
+}
+
+/** Save the username this person chose. Their current automatic name is already theirs. */
+export async function claimUsername(raw: string): Promise<AuthResult> {
+  if (!supabase) return { ok: false, message: NOT_CONNECTED };
+  const who = signedIn();
+  if (!who) return { ok: false, message: 'Log in first.' };
+  const user = raw.trim().replace(/^@/, '');
+  if (!USER_RE.test(user)) return { ok: false, message: 'Username: 2–24 letters, numbers, or underscores.' };
+  const mine = who.username.toLowerCase() === user.toLowerCase();
+  if (!mine) {
+    const avail = await supabase.rpc('username_available', { lookup: user });
+    if (avail.error) return { ok: false, message: friendly(avail.error.message) };
+    if (avail.data === false) return { ok: false, message: 'That username is taken.' };
+  }
+  const saved = await supabase.from('profiles').update({ username: user }).eq('id', who.id);
+  if (saved.error) return { ok: false, message: friendly(saved.error.message) };
+  const meta = await supabase.auth.updateUser({ data: { username: user } });
+  if (meta.error) return { ok: false, message: friendly(meta.error.message) };
+  setSignedIn({ ...who, username: user });
+  setUsernameChosen(true);
   return { ok: true };
 }
 
@@ -105,11 +147,12 @@ export async function signInWithEmail(id: string, password: string): Promise<Aut
 
 export async function signInWithGoogle(): Promise<AuthResult> {
   if (!supabase) return { ok: false, message: NOT_CONNECTED };
-  const { error } = await supabase.auth.signInWithOAuth({
+  const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: authRedirect() },
   });
   if (error) return { ok: false, message: friendly(error.message) };
+  if (!data.url) return { ok: false, message: 'Sign-in didn’t finish.' };
   return { ok: true };
 }
 

@@ -201,6 +201,8 @@ create trigger on_auth_user_created
 
 -- Friends. A person adds someone by username and can then read that
 -- person's posts whose amount is not private. Sample friends are not stored here.
+-- A typed name with no account is still shown. The app keeps that list in
+-- profiles.settings (people) and does not need another table.
 create table if not exists public.friendships (
   user_id uuid not null references auth.users (id) on delete cascade,
   friend_id uuid not null references auth.users (id) on delete cascade,

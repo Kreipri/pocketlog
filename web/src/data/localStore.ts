@@ -1,5 +1,5 @@
 import type { DataStore, NewEntry } from './store';
-import type { AvatarLook, Comment, CustomSticker, Deposit, Goal, Post, Reaction, ReminderSettings, Settings, User } from './types';
+import type { AvatarLook, Comment, CustomSticker, Deposit, Goal, Person, Post, Reaction, ReminderSettings, Settings, User } from './types';
 import { DEFAULT_LOOK } from '../lib/avatars';
 import { defaultSpot, isBuiltIn, stickerName as labelFor } from '../lib/stickers';
 import { buildSeed, type Seed } from './seed';
@@ -45,7 +45,11 @@ interface Persisted {
   entries: Post[];
   reactions: Record<string, Reaction[]>;
   comments: Record<string, Comment[]>;
-  overrides: Record<string, { private?: boolean; deleted?: boolean }>;
+  overrides: Record<string, {
+    private?: boolean; deleted?: boolean;
+    item?: string; cents?: number; category?: Post['category'];
+    caption?: string; date?: string; photo?: string | null;
+  }>;
   goals: Goal[];
   deposits: Deposit[];
   settings: Settings;
@@ -73,6 +77,33 @@ export interface StoreOptions {
   key?: string;
   /** Demo friends and demo posts. Writes never sync to an account. */
   demo?: boolean;
+}
+
+function peopleOf(settings: Partial<Settings> | null | undefined): Person[] {
+  const raw = settings?.people;
+  if (!Array.isArray(raw)) return [];
+  const out: Person[] = [];
+  for (const row of raw) {
+    if (!row || typeof row !== 'object') continue;
+    const id = row.id;
+    const name = row.name;
+    if (typeof id !== 'string' || !id.startsWith('p-') || typeof name !== 'string') continue;
+    const clean = name.trim().slice(0, 24);
+    if (!clean) continue;
+    const linked = row.linkedId;
+    out.push(typeof linked === 'string' && linked ? { id, name: clean, linkedId: linked } : { id, name: clean });
+  }
+  return out;
+}
+
+function samePeople(a: Person[], b: Person[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((p, i) => p.id === b[i].id && p.name === b[i].name && p.linkedId === b[i].linkedId);
+}
+
+function mergePeople(local: Person[], remote: Person[]): Person[] {
+  const ids = new Set(local.map(p => p.id));
+  return [...local, ...remote.filter(p => !ids.has(p.id))];
 }
 
 function clampPct(n: number): number {
@@ -134,6 +165,7 @@ export class LocalStore implements DataStore {
     const saved = await kvGet<Saved>(this.bucket());
     this.st = this.normalize(saved);
     for (const p of this.st.entries) if (p.photo?.startsWith('idb:')) await this.loadPhoto(p.photo);
+    for (const o of Object.values(this.st.overrides)) if (o.photo?.startsWith('idb:')) await this.loadPhoto(o.photo);
     for (const s of this.st.stickers) await this.loadSticker(s.id);
     // Sample keeps its own key. An empty My budget stays unwritten until a real save.
     if (!saved && this.opts.demo) await this.persist();
@@ -162,6 +194,7 @@ export class LocalStore implements DataStore {
         budgetCents: saved?.settings?.budgetCents ?? 100000,
         reminders,
         look,
+        people: peopleOf(saved?.settings),
       },
       flags: saved?.flags ?? {},
       stickers: (saved?.stickers ?? []).filter(s => s.id.startsWith('c-')),
@@ -192,9 +225,49 @@ export class LocalStore implements DataStore {
 
   me(): User { return { id: 'me', name: this.st?.settings.name ?? 'Bea', isMe: true }; }
   isDemo() { return !!this.opts.demo; }
+  people(): Person[] { return this.st?.settings.people ?? []; }
   users(): User[] {
-    const others = this.opts.demo ? this.seed.users.filter(u => !u.isMe) : this.circle;
-    return [this.me(), ...others];
+    const people = this.people();
+    const linked = new Set(people.map(p => p.linkedId).filter((id): id is string => !!id));
+    const named: User[] = people.map(p => ({ id: p.linkedId ?? p.id, name: p.name, personId: p.id }));
+    const others = (this.opts.demo ? this.seed.users.filter(u => !u.isMe) : this.circle)
+      .filter(u => !linked.has(u.id));
+    return [this.me(), ...named, ...others];
+  }
+  async addPerson(name: string): Promise<{ ok: true; person: Person } | { ok: false; message: string }> {
+    const clean = name.trim().replace(/^@/, '').slice(0, 24);
+    if (!clean) return { ok: false, message: 'Enter a name.' };
+    const people = this.people();
+    if (people.some(p => p.name.toLowerCase() === clean.toLowerCase())) {
+      return { ok: false, message: 'They’re already in the row.' };
+    }
+    const person: Person = { id: 'p-' + uid(), name: clean };
+    this.st.settings = { ...this.st.settings, people: [...people, person] };
+    await this.persist();
+    this.notify();
+    this.mirror(this.sync?.profile(this.st.settings));
+    return { ok: true, person };
+  }
+  async removePerson(id: string): Promise<Person | null> {
+    const people = this.people();
+    const person = people.find(p => p.id === id) ?? null;
+    if (!person) return null;
+    this.st.settings = { ...this.st.settings, people: people.filter(p => p.id !== id) };
+    await this.persist();
+    this.notify();
+    this.mirror(this.sync?.profile(this.st.settings));
+    return person;
+  }
+  async linkPerson(id: string, linkedId: string): Promise<void> {
+    const people = this.people();
+    if (!people.some(p => p.id === id)) return;
+    this.st.settings = {
+      ...this.st.settings,
+      people: people.map(p => p.id === id ? { ...p, linkedId } : p),
+    };
+    await this.persist();
+    this.notify();
+    this.mirror(this.sync?.profile(this.st.settings));
   }
   userName(id: string) { return this.users().find(u => u.id === id)?.name ?? id; }
 
@@ -204,9 +277,18 @@ export class LocalStore implements DataStore {
     const merge = (p: Post): Post | null => {
       const o = this.st.overrides[p.id];
       if (o?.deleted) return null;
-      return { ...p, private: o?.private ?? p.private,
+      return {
+        ...p,
+        private: o?.private ?? p.private,
+        item: o?.item ?? p.item,
+        cents: o?.cents ?? p.cents,
+        category: o?.category ?? p.category,
+        caption: o?.caption !== undefined ? (o.caption || undefined) : p.caption,
+        date: o?.date ?? p.date,
+        photo: o?.photo !== undefined ? (o.photo ?? undefined) : p.photo,
         reactions: [...p.reactions, ...(this.st.reactions[p.id] ?? [])],
-        comments: [...p.comments, ...(this.st.comments[p.id] ?? [])] };
+        comments: [...p.comments, ...(this.st.comments[p.id] ?? [])],
+      };
     };
     const sources = this.opts.demo ? [...this.seed.posts, ...this.st.entries] : [...this.st.entries, ...this.circlePosts];
     for (const p of sources) { const m = merge(p); if (m) all.push(m); }
@@ -237,6 +319,71 @@ export class LocalStore implements DataStore {
     this.mirror(this.sync?.entry(p, e.photoBlob ?? null));
     return p;
   }
+
+  private async putPhoto(id: string, current: string | undefined, blob: Blob | null): Promise<string | undefined> {
+    if (blob) {
+      const ref = current?.startsWith('idb:') ? current : 'idb:' + id;
+      await kvSet(this.photoBlobKey(ref), blob);
+      const prev = this.urls.get(ref);
+      if (prev) URL.revokeObjectURL(prev);
+      this.urls.set(ref, URL.createObjectURL(blob));
+      return ref;
+    }
+    if (current?.startsWith('idb:')) {
+      await kvDel(this.photoBlobKey(current));
+      const prev = this.urls.get(current);
+      if (prev) URL.revokeObjectURL(prev);
+      this.urls.delete(current);
+    }
+    return undefined;
+  }
+
+  async updateEntry(id: string, e: NewEntry): Promise<void> {
+    this.cache = null;
+    const mine = this.st.entries.find(p => p.id === id && p.userId === 'me');
+    if (mine) {
+      mine.item = e.item;
+      mine.cents = e.cents;
+      mine.category = e.category;
+      mine.caption = e.caption || undefined;
+      mine.private = e.private;
+      mine.date = e.date;
+      const over = this.st.overrides[id];
+      if (over) over.private = e.private;
+      let blob: Blob | null = null;
+      if (e.photoBlob !== undefined) {
+        mine.photo = await this.putPhoto(id, mine.photo, e.photoBlob);
+        blob = e.photoBlob;
+      } else if (mine.photo?.startsWith('idb:')) {
+        blob = (await kvGet<Blob>(this.photoBlobKey(mine.photo))) ?? null;
+      }
+      await this.persist();
+      this.notify();
+      this.mirror(this.sync?.entry(mine, blob));
+      return;
+    }
+    if (!this.opts.demo) return;
+    const seeded = this.seed.posts.find(p => p.id === id && p.userId === 'me');
+    if (!seeded) return;
+    const prev = this.st.overrides[id] ?? {};
+    const next: Persisted['overrides'][string] = {
+      ...prev,
+      item: e.item,
+      cents: e.cents,
+      category: e.category,
+      caption: e.caption || '',
+      date: e.date,
+      private: e.private,
+    };
+    if (e.photoBlob !== undefined) {
+      const current = prev.photo !== undefined ? (prev.photo ?? undefined) : seeded.photo;
+      next.photo = (await this.putPhoto(id, current, e.photoBlob)) ?? null;
+    }
+    this.st.overrides[id] = next;
+    await this.persist();
+    this.notify();
+  }
+
   async setPrivate(id: string, priv: boolean) {
     const mine = this.st.entries.find(p => p.id === id);
     if (mine) mine.private = priv;
@@ -330,14 +477,19 @@ export class LocalStore implements DataStore {
   /** Pull the account over this phone, and return anything the account does not have yet. */
   async importAccount(remote: RemoteBundle): Promise<PendingPush> {
     const look = remote.profile?.look;
-    const pushProfile = !look?.style;
+    let pushProfile = false;
     if (remote.profile && look?.style) {
-      const extra = remote.profile.settings ?? {};
+      const extra = { ...(remote.profile.settings ?? {}) };
+      const remotePeople = peopleOf(extra);
+      delete extra.people;
+      const merged = mergePeople(peopleOf(this.st.settings), remotePeople);
+      if (!samePeople(merged, remotePeople)) pushProfile = true;
       this.st.settings = {
         ...this.st.settings,
         ...extra,
         name: remote.profile.displayName || this.st.settings.name,
         look: { ...DEFAULT_LOOK, ...look },
+        people: merged,
         reminders: {
           ...DEFAULT_REMINDERS,
           ...this.st.settings.reminders,

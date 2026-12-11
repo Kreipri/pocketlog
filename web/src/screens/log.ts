@@ -2,15 +2,40 @@ import { actions, back, go, hooks, scroll, store } from '../app';
 import { CATS, type CatKey } from '../data/types';
 import { dayKey, esc, money } from '../lib/format';
 import { sticker } from '../lib/stickers';
-import { shrinkImage } from '../lib/image';
+import { frameImage, type PhotoFrame } from '../lib/image';
+import { budgetLocked, currentMode } from '../data/mode';
 import { pointsFor, streak } from '../data/selectors';
 
 interface Draft { photo: Blob | null; preview: string; amount: string; item: string; cat: CatKey; caption: string; priv: boolean; date: string }
 let d: Draft;
+let editing: string | null = null;
+let source: Blob | null = null;
+let frame: PhotoFrame = 'phone';
+let photoTouched = false;
 const fresh = (): Draft => ({ photo: null, preview: '', amount: '', item: '', cat: 'food', caption: '', priv: false, date: dayKey(store.now()) });
 
-export function openLog() {
+export function openLog(id?: string) {
+  editing = null;
+  source = null;
+  frame = 'phone';
+  photoTouched = false;
   d = fresh();
+  if (id) {
+    const p = store.post(id);
+    if (p && p.userId === 'me') {
+      editing = id;
+      d = {
+        photo: null,
+        preview: p.photo ? (store.photoUrl(p.photo) ?? '') : '',
+        amount: (p.cents / 100).toFixed(2),
+        item: p.item,
+        cat: p.category,
+        caption: p.caption ?? '',
+        priv: p.private,
+        date: p.date,
+      };
+    }
+  }
   render();
 }
 function valid() { const n = parseFloat(d.amount.replace(',', '.')); return isFinite(n) && n > 0 && n < 1e7; }
@@ -18,9 +43,11 @@ function valid() { const n = parseFloat(d.amount.replace(',', '.')); return isFi
 function render() {
   const today = dayKey(store.now());
   const photo = d.preview
-    ? `<div class="photo-prev"><img src="${d.preview}" alt="Your photo"><button type="button" data-act="logphoto-clear" aria-label="Remove photo">✕</button></div>`
+    ? `<div class="photo-prev"><img class="${photoTouched ? frame : ''}" src="${d.preview}" alt="Your photo"><button type="button" data-act="logphoto-clear" aria-label="Remove photo">✕</button><div class="framepick" role="group" aria-label="Photo shape"><button type="button" data-act="logframe" data-frame="phone" class="${frame === 'phone' && photoTouched ? 'on' : ''}" aria-pressed="${frame === 'phone' && photoTouched}">Phone</button><button type="button" data-act="logframe" data-frame="square" class="${frame === 'square' && photoTouched ? 'on' : ''}" aria-pressed="${frame === 'square' && photoTouched}">Square</button></div><p class="framehint">Phone is the usual portrait shape. Square is 1:1. Tap the photo later to expand it.</p></div>`
     : `<div class="photo-box"><p>add a photo and it becomes a receipt post ✿ (optional)</p><div class="acts"><label>📷 Take photo<input type="file" accept="image/*" capture="environment" data-file></label><label>🖼 Choose file<input type="file" accept="image/*" data-file></label></div></div>`;
-  hooks.sheet(`<div class="sheet-h"><h2>log a spend</h2><button class="ib" data-act="logclose" aria-label="Close">✕</button></div>
+  const title = editing ? 'edit this receipt' : 'log a spend';
+  const saveLabel = editing ? 'Save' : 'Log it';
+  hooks.sheet(`<div class="sheet-h"><h2>${title}</h2><button class="ib" data-act="logclose" aria-label="Close">✕</button></div>
   <form class="sheet-b" data-form="log" novalidate>
     ${photo}
     <div class="amt-box"><div class="k">Amount</div><div class="big">$<input id="l-amt" inputmode="decimal" placeholder="0.00" value="${esc(d.amount)}" aria-label="Amount in dollars" autocomplete="off"></div></div>
@@ -31,7 +58,7 @@ function render() {
     <div class="box"><div class="row-sw"><div>Hide amount from friends<small>Only you see the number. Friends see 🔒 private.</small></div><button type="button" class="sw" role="switch" aria-checked="${d.priv}" aria-label="Hide amount from friends" data-act="logpriv"></button></div></div>
     <div class="field"><label for="l-date">Date</label><input class="inp" type="date" id="l-date" value="${d.date}" max="${today}"></div>
     <div class="lbl" style="margin-bottom:10px">${d.date === today ? 'On time: +5 points' : 'Late logs still count, just no on-time bonus'} · photo +5</div>
-    <button class="btn block" type="submit" ${valid() ? '' : 'disabled'}>Log it ${valid() ? '· ' + money(Math.round(parseFloat(d.amount.replace(',', '.')) * 100)) : ''}</button>
+    <button class="btn block" type="submit" ${valid() ? '' : 'disabled'}>${saveLabel}${valid() && !editing ? ' · ' + money(Math.round(parseFloat(d.amount.replace(',', '.')) * 100)) : ''}</button>
   </form>`, true);
   bind();
 }
@@ -47,11 +74,16 @@ function bind() {
     sync();
     const btn = sh.querySelector<HTMLButtonElement>('button[type=submit]')!;
     btn.disabled = !valid();
-    btn.textContent = valid() ? `Log it · ${money(Math.round(parseFloat(d.amount.replace(',', '.')) * 100))}` : 'Log it';
+    const label = editing ? 'Save' : 'Log it';
+    btn.textContent = valid() && !editing ? `${label} · ${money(Math.round(parseFloat(d.amount.replace(',', '.')) * 100))}` : label;
   }));
   sh.querySelectorAll<HTMLInputElement>('input[data-file]').forEach(i => i.addEventListener('change', async () => {
     const f = i.files?.[0]; if (!f) return; sync();
-    d.photo = await shrinkImage(f);
+    source = f;
+    photoTouched = true;
+    frame = 'phone';
+    if (d.preview.startsWith('blob:')) URL.revokeObjectURL(d.preview);
+    d.photo = await frameImage(f, frame);
     d.preview = URL.createObjectURL(d.photo);
     render();
   }));
@@ -68,15 +100,55 @@ function syncNow() {
 actions.logclose = () => { hooks.sheet(null); if (location.hash === '#/log') back('#/feed'); };
 actions.logcat = el => { syncNow(); keep(() => { d.cat = el.dataset.k as CatKey; })(); };
 actions.logpriv = () => { syncNow(); keep(() => { d.priv = !d.priv; })(); };
-actions['logphoto-clear'] = () => { syncNow(); keep(() => { d.photo = null; d.preview = ''; })(); };
+actions['logphoto-clear'] = () => {
+  syncNow();
+  if (d.preview.startsWith('blob:')) URL.revokeObjectURL(d.preview);
+  keep(() => { source = null; photoTouched = true; d.photo = null; d.preview = ''; })();
+};
+actions.logframe = el => {
+  const next: PhotoFrame = el.dataset.frame === 'square' ? 'square' : 'phone';
+  void (async () => {
+    syncNow();
+    const raw = source ?? await existingPhoto();
+    if (!raw) return;
+    if (!source) source = raw;
+    frame = next;
+    photoTouched = true;
+    if (d.preview.startsWith('blob:')) URL.revokeObjectURL(d.preview);
+    d.photo = await frameImage(source, frame);
+    d.preview = URL.createObjectURL(d.photo);
+    render();
+  })();
+};
+
+async function existingPhoto(): Promise<Blob | null> {
+  if (!d.preview) return null;
+  try {
+    const res = await fetch(d.preview);
+    return await res.blob();
+  } catch {
+    return null;
+  }
+}
 
 export async function submitLog() {
+  if (budgetLocked() || (currentMode() === 'budget' && store.isDemo())) return;
   syncNow();
   if (!valid()) return;
   const cents = Math.round(parseFloat(d.amount.replace(',', '.')) * 100);
   const cat = CATS.find(c => c.k === d.cat)!;
+  const fields = { item: d.item.trim() || cat.n, cents, category: d.cat, caption: d.caption.trim(), private: d.priv, date: d.date, photoBlob: photoTouched ? d.photo : undefined };
+  if (editing) {
+    const id = editing;
+    await store.updateEntry(id, fields);
+    hooks.sheet(null);
+    const sc = document.querySelector<HTMLElement>('.scroll');
+    if (sc) sc.scrollTop = 0;
+    hooks.toast(`<div>Saved ${esc(fields.item.toLowerCase())}</div>`);
+    return;
+  }
   const before = streak(store).count;
-  const p = await store.addEntry({ item: d.item.trim() || cat.n, cents, category: d.cat, caption: d.caption.trim(), private: d.priv, date: d.date, photoBlob: d.photo });
+  const p = await store.addEntry(fields);
   hooks.sheet(null);
   scroll.top = true;
   go('#/feed');

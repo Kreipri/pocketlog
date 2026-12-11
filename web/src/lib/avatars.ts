@@ -13,6 +13,14 @@ export const LOOKS: Record<string, Look> = {
 
 export const HAIR_STYLES: HairStyle[] = ['bun', 'bob', 'curly', 'beanie', 'short', 'pigtails'];
 export const DEFAULT_LOOK: Look = { ...LOOKS.me };
+const OTHER_LOOKS = Object.entries(LOOKS).filter(([id]) => id !== 'me').map(([, look]) => look);
+
+/** A stable face for someone who has no saved look, so two names do not share one face. */
+export function hashedLook(id: string): Look {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) >>> 0;
+  return OTHER_LOOKS[h % OTHER_LOOKS.length] ?? DEFAULT_LOOK;
+}
 export const SKIN_TONES = [...new Set(Object.values(LOOKS).map(l => l.skin))];
 export const HAIR_COLOURS = [...new Set(Object.values(LOOKS).map(l => l.hair))];
 export const ACCENT_COLOURS = [...new Set(Object.values(LOOKS).map(l => l.acc))];
@@ -40,6 +48,6 @@ export function renderLook(p: Look, cls = 'av'): string {
 }
 
 export function avatar(userId: string, cls = 'av'): string {
-  const p = userId === 'me' ? meLook : (LOOKS[userId] ?? friendLooks.get(userId) ?? DEFAULT_LOOK);
+  const p = userId === 'me' ? meLook : (LOOKS[userId] ?? friendLooks.get(userId) ?? hashedLook(userId));
   return renderLook(p, cls);
 }
