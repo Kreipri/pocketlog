@@ -1,10 +1,45 @@
 import type { DataStore } from './store';
 import type { CatKey, Notice, Post, ReminderSettings } from './types';
+import { allowanceCentsOf, weekdayIndex } from '../lib/allowance';
 import { addDays, dayKey, daysInMonth, monthKey, money } from '../lib/format';
 
 
 export const myPosts = (s: DataStore) => s.posts().filter(p => p.userId === 'me');
 export const todayKey = (s: DataStore) => dayKey(s.now());
+
+export interface AllowanceSnapshot {
+  todaySpent: number;
+  todayAllowance: number;
+  weekSpent: number;
+  weekAllowance: number;
+  monthSpent: number;
+  monthAllowance: number;
+}
+
+/** Own logs only, private amounts included. The week allowance is the seven weekdays added up. */
+export function allowanceSnapshot(s: DataStore): AllowanceSnapshot {
+  const today = todayKey(s);
+  const days = allowanceCentsOf(s.settings().allowanceCents);
+  const index = weekdayIndex(today);
+  const start = addDays(today, -index);
+  const end = addDays(start, 6);
+  const mk = monthKey(today);
+  let todaySpent = 0, weekSpent = 0, monthSpent = 0;
+  for (const p of myPosts(s)) {
+    if (p.date === today) todaySpent += p.cents;
+    if (p.date >= start && p.date <= end) weekSpent += p.cents;
+    if (monthKey(p.date) === mk) monthSpent += p.cents;
+  }
+  const budget = s.settings().budgetCents;
+  return {
+    todaySpent,
+    todayAllowance: days[index] ?? 0,
+    weekSpent,
+    weekAllowance: days.reduce((sum, n) => sum + n, 0),
+    monthSpent,
+    monthAllowance: typeof budget === 'number' && budget > 0 ? budget : 0,
+  };
+}
 
 export interface MonthStats {
   mk: string; days: number; byDay: number[]; total: number; byCat: Record<CatKey, number>; count: number; elapsed: number; isCurrent: boolean; isFuture: boolean;

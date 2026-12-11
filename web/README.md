@@ -32,6 +32,7 @@ npm run icons     # rebuild PWA icons from public/favicon.svg
 - **Opened post** — reactions, comments, and for your own posts Edit this receipt. The edit sheet shows what a friend sees, next to the private switch. Tap the expand control on a photo to see it large.
 - **Log** — the green + button. Back camera or a file from the library, then rotate, flip, and a phone or square crop. Flash stays on the phone. Amount, category, optional caption, private toggle, date.
 - **Currency** — on You, next to the monthly budget. It changes the symbol. Amounts stay the numbers you logged.
+- **Daily allowance** — on You, under the monthly budget, seven amounts from Monday through Sunday. A blank day is 0. The feed shows today, this week, and this month as spent/allowance. The week is those seven days added up. Spent is your own logs, including private amounts. Sample and My budget each keep their own.
 - **Stats, calendar, history, saved** — the money screens from the tracker prototype.
 - **Notices and you** — reminder voice, and the name, budget and reminder times. These two screens were not in the static prototypes.
 
