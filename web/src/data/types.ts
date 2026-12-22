@@ -2,11 +2,11 @@ import type { Look } from '../lib/avatars';
 
 export type CatKey = 'food' | 'cafe' | 'groc' | 'trans' | 'treat';
 export const CATS: { k: CatKey; n: string; c: string }[] = [
-  { k: 'food', n: 'Food', c: '#178F68' },
-  { k: 'cafe', n: 'Café', c: '#E2588C' },
-  { k: 'groc', n: 'Groceries', c: '#2F7FD0' },
-  { k: 'trans', n: 'Transport', c: '#C9861E' },
-  { k: 'treat', n: 'Treats', c: '#7D5FD6' },
+  { k: 'food', n: 'Food', c: '#578E6F' },
+  { k: 'cafe', n: 'Café', c: '#E27C98' },
+  { k: 'groc', n: 'Groceries', c: '#6A9ED4' },
+  { k: 'trans', n: 'Transport', c: '#D99B4E' },
+  { k: 'treat', n: 'Treats', c: '#9F83D4' },
 ];
 export const CAT = Object.fromEntries(CATS.map(c => [c.k, c])) as Record<CatKey, (typeof CATS)[number]>;
 

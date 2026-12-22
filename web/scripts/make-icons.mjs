@@ -36,8 +36,8 @@ async function shot(name, size, html) {
   await page.close();
   console.log(name);
 }
-const full = `<!doctype html><style>html,body{margin:0;background:#1D2B24}svg{width:100vw;height:100vh;display:block}</style>${svg}`;
-const mask = `<!doctype html><style>html,body{margin:0;height:100%;background:#EEF6F1;display:grid;place-items:center}svg{width:68%;height:68%}</style>${svg}`;
+const full = `<!doctype html><style>html,body{margin:0;background:#3B2C24}svg{width:100vw;height:100vh;display:block}</style>${svg}`;
+const mask = `<!doctype html><style>html,body{margin:0;height:100%;background:#EFE4D2;display:grid;place-items:center}svg{width:68%;height:68%}</style>${svg}`;
 await shot('icon-512.png', 512, full);
 await shot('icon-192.png', 192, full);
 await shot('apple-touch-icon.png', 180, full);

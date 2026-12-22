@@ -2,7 +2,7 @@
 
 A mobile-first, offline budget diary. An optional photo turns a spend into a receipt post. Amounts can stay private to friends. Stickers, comments, points and a forgiving streak sit on top of the log.
 
-The look follows the Soft mint brand: flat mint background, Azeret Mono for the wordmark and the amounts, Hanken Grotesk for the interface, Shantell Sans for captions, die-cut stickers and a stamp-and-receipt logo.
+The look follows a warm kraft pocket journal with soft pastel pops: dot-grid kraft paper, vintage cream receipts with light washi-tape accents, Azeret Mono for the wordmark and amounts, Hanken Grotesk for the interface, Shantell Sans for handwritten headings and captions, die-cut stickers, and a stamp-and-receipt logo.
 
 ## Run
 

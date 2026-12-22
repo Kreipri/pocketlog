@@ -34,7 +34,7 @@ export function historyScreen(): Screen {
 
   const html = `${head('history')}
     <div class="search">${ICON.search}<input id="hq" placeholder="Search receipts, notes, places…" aria-label="Search receipts" value="${esc(q)}" autocomplete="off"></div>
-    <div class="seg" role="group" aria-label="Whose receipts" style="background:#fff;margin-bottom:10px"><button data-act="hwho" data-v="me" class="${who === 'me' ? 'on' : ''}" aria-pressed="${who === 'me'}">You</button><button data-act="hwho" data-v="all" class="${who === 'all' ? 'on' : ''}" aria-pressed="${who === 'all'}">Everyone</button></div>
+    <div class="seg" role="group" aria-label="Whose receipts" style="background:var(--paper);margin-bottom:10px"><button data-act="hwho" data-v="me" class="${who === 'me' ? 'on' : ''}" aria-pressed="${who === 'me'}">You</button><button data-act="hwho" data-v="all" class="${who === 'all' ? 'on' : ''}" aria-pressed="${who === 'all'}">Everyone</button></div>
     <div class="chips"><button data-act="hfilter" data-f="all" class="${filt === 'all' ? 'on' : ''}">All</button>${CATS.map(c => `<button data-act="hfilter" data-f="${c.k}" class="${filt === c.k ? 'on' : ''}"><i style="background:${c.c}"></i>${c.n}</button>`).join('')}</div>
     ${body}`;
   return {
