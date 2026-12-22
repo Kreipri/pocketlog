@@ -1,6 +1,6 @@
 let uid = 0;
 /** The pocketlog stamp-and-receipt icon. */
-export function logoIcon(bg = '#1D2B24', fg = '#fff', coin = '#1FA77A'): string {
+export function logoIcon(bg = '#3DFFC2', fg = '#06140F', coin = '#FFE14A'): string {
   const id = 'ic' + uid++;
   const h: string[] = [];
   for (let i = 0; i < 7; i++) { const t = 27 + i * 7.3; h.push(`<circle cx="${t}" cy="20" r="2.2"/><circle cx="26" cy="${t}" r="2.2"/><circle cx="74" cy="${t}" r="2.2"/>`); }

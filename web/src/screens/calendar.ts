@@ -5,7 +5,7 @@ import { STICKERS } from '../lib/stickers';
 import { entryRow, head, monthNav } from '../ui';
 import { currentMonth, viewMonth } from './navmonth';
 
-const SEQ = ['#E3F2E9', '#B7E1CB', '#7FC9A6', '#3FAA7F', '#147A58'];
+const SEQ = ['#12352C', '#1A5C48', '#1E8F6A', '#2EE6A6', '#7DFFD2'];
 const bucket = (dollars: number) => dollars <= 0 ? -1 : dollars < 10 ? 0 : dollars < 20 ? 1 : dollars < 35 ? 2 : dollars < 55 ? 3 : 4;
 
 let sel = '';

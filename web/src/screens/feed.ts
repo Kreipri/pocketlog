@@ -78,7 +78,7 @@ function tillCode(seed: string): string {
   for (let i = 0; i < 56; i++) {
     n = Math.imul(n ^ (n >>> 13), 2246822519) >>> 0;
     const w = 1 + (n % 3);
-    if ((n >>> 8) % 5 !== 0) rects += `<rect x="${x}" y="0" width="${w}" height="48" fill="#1D2B24"/>`;
+    if ((n >>> 8) % 5 !== 0) rects += `<rect x="${x}" y="0" width="${w}" height="48" fill="#E9FFF6"/>`;
     x += w + 1;
   }
   return `<svg class="till-code" viewBox="0 0 ${x} 48" preserveAspectRatio="none" aria-hidden="true">${rects}</svg>`;
