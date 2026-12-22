@@ -1,4 +1,4 @@
-import { actions, hooks, store, type Screen } from '../app';
+import { actions, go, hooks, store, type Screen } from '../app';
 import { avatar } from '../lib/avatars';
 import { logoIcon, WORDMARK } from '../lib/logo';
 import { dayLabel, esc, longDay, money, addDays } from '../lib/format';
@@ -40,7 +40,9 @@ actions.tray = el => {
 actions.clearfilter = () => { filter = null; hooks.rerender(); };
 actions.mode = el => { filter = null; trayId = null; hooks.sheet(null); setMode(el.dataset.mode ?? ''); };
 actions.logmenu = () => openLogMenu();
-actions.dayreceipt = el => openDayReceipt(el.dataset.date ?? '');
+actions.logsettings = () => { hooks.sheet(null); go('#/settings'); };
+actions.dayreceipt = el => openDayReceipt(el.dataset.date ?? '', el.dataset.all === '1');
+actions.tillpost = el => { const id = el.dataset.id; hooks.sheet(null); if (id) go('#/post/' + id); };
 actions.addfriend = (el, ev) => {
   const form = (ev.target as HTMLElement | null)?.closest('form') ?? el.closest('form');
   const input = form?.querySelector<HTMLInputElement>('input[name="friend"]');
@@ -67,7 +69,7 @@ function modeNote(): string {
 function openLogMenu() {
   const sample = currentMode() === 'sample';
   hooks.sheet(`<div class="sheet-h"><h2>This log</h2><button class="ib" data-act="sheetclose" aria-label="Close">✕</button></div>
-    <div class="sheet-b"><div class="modes" role="group" aria-label="Which log"><button type="button" data-act="mode" data-mode="sample" class="${sample ? 'on' : ''}" aria-pressed="${sample}">Sample</button><button type="button" data-act="mode" data-mode="budget" class="${sample ? '' : 'on'}" aria-pressed="${!sample}">My budget</button></div><p class="mode-note">${modeNote()}</p></div>`);
+    <div class="sheet-b"><div class="modes" role="group" aria-label="Which log"><button type="button" data-act="mode" data-mode="sample" class="${sample ? 'on' : ''}" aria-pressed="${sample}">Sample</button><button type="button" data-act="mode" data-mode="budget" class="${sample ? '' : 'on'}" aria-pressed="${!sample}">My budget</button></div><p class="mode-note">${modeNote()}</p><button type="button" class="btn ghost block" data-act="logsettings">You, budget &amp; allowances</button></div>`);
 }
 
 function tillCode(seed: string): string {
@@ -78,15 +80,15 @@ function tillCode(seed: string): string {
   for (let i = 0; i < 56; i++) {
     n = Math.imul(n ^ (n >>> 13), 2246822519) >>> 0;
     const w = 1 + (n % 3);
-    if ((n >>> 8) % 5 !== 0) rects += `<rect x="${x}" y="0" width="${w}" height="48" fill="#1D2B24"/>`;
+    if ((n >>> 8) % 5 !== 0) rects += `<rect x="${x}" y="0" width="${w}" height="48" fill="#3B2C24"/>`;
     x += w + 1;
   }
   return `<svg class="till-code" viewBox="0 0 ${x} 48" preserveAspectRatio="none" aria-hidden="true">${rects}</svg>`;
 }
 
-function openDayReceipt(date: string) {
+export function openDayReceipt(date: string, ignoreFilter = false) {
   const today = todayKey(store);
-  const posts = store.posts().filter(p => p.date === date && (!filter || p.userId === filter));
+  const posts = store.posts().filter(p => p.date === date && (ignoreFilter || !filter || p.userId === filter));
   if (!posts.length) return;
   const mine = posts.filter(p => p.userId === 'me').reduce((a, p) => a + p.cents, 0);
   const hidden = posts.some(p => !store.canSeeAmount(p, 'me'));
@@ -96,11 +98,11 @@ function openDayReceipt(date: string) {
     const thumb = url ? `<img src="${esc(url)}" alt="">` : '<span class="till-slip">slip</span>';
     const who = p.userId === 'me' ? 'You' : store.userName(p.userId);
     const amt = see ? money(p.cents) : '🔒 private';
-    return `<div class="till-row"><span class="till-ph">${thumb}</span><span><span class="till-name">${esc(who)}</span><span class="till-item">${esc(p.item)}</span></span><b class="till-amt">${amt}</b></div>`;
+    return `<button type="button" class="till-row" data-act="tillpost" data-id="${esc(p.id)}"><span class="till-ph">${thumb}</span><span><span class="till-name">${esc(who)}</span><span class="till-item">${esc(p.item)}</span></span><b class="till-amt">${amt}</b></button>`;
   }).join('');
   const label = dayLabel(date, today);
   hooks.sheet(`<div class="sheet-h"><h2>${label}</h2><button class="ib" data-act="sheetclose" aria-label="Close">✕</button></div>
-    <div class="sheet-b"><article class="till"><h3>${label}</h3><p class="when">${esc(longDay(date))}</p>${rows}<div class="till-foot"><span>${posts.length} item${posts.length === 1 ? '' : 's'}</span><span>Yours ${money(mine)}</span></div>${hidden ? '<p class="till-note">A private amount stays off this total.</p>' : ''}<p class="till-thanks">thank you ✿</p>${tillCode(date)}</article></div>`);
+    <div class="sheet-b"><div class="till-wrap"><article class="till"><h3>${label}</h3><p class="when">${esc(longDay(date))}</p>${rows}<div class="till-foot"><span>${posts.length} item${posts.length === 1 ? '' : 's'}</span><span>Yours ${money(mine)}</span></div>${hidden ? '<p class="till-note">A private amount stays off this total.</p>' : ''}<p class="till-thanks">thank you ✿</p>${tillCode(date)}</article><div class="zz"></div></div></div>`);
 }
 
 function spentOf(spent: number, allowance: number): string {
@@ -112,13 +114,15 @@ function allowanceLines(): string {
   const a = allowanceSnapshot(store);
   const row = (label: string, spent: number, allowance: number) =>
     `<p><span>${label}</span><b>${spentOf(spent, allowance)}</b></p>`;
-  return `<div class="allow" aria-label="Spent and allowance">${row('Today', a.todaySpent, a.todayAllowance)}${row('This week', a.weekSpent, a.weekAllowance)}${row('This month', a.monthSpent, a.monthAllowance)}</div>`;
+  return `<button type="button" class="allow-slip" data-go="#/settings" aria-label="Spent and allowance, tap to edit budget and allowances"><div class="allow-head"><span>Allowances</span><em>edit ✎</em></div><div class="allow">${row('Today', a.todaySpent, a.todayAllowance)}${row('This week', a.weekSpent, a.weekAllowance)}${row('This month', a.monthSpent, a.monthAllowance)}</div></button>`;
 }
 
 function feedTop(): string {
   const lastSeen = store.getFlag('notifSeen') ?? '';
   const unread = notices(store).some(n => n.at > lastSeen);
-  return `<div class="top"><button type="button" class="logo" data-act="logmenu" aria-haspopup="dialog" aria-label="Sample or My budget"><span class="ic">${logoIcon()}</span><span>${WORDMARK}</span></button><div style="display:flex;gap:8px"><button class="ib" data-go="#/history" aria-label="Search receipts">${ICON.search}</button><button class="ib" data-go="#/notifications" aria-label="Notifications${unread ? ' (new)' : ''}">${ICON.bell}${unread ? '<span class="d"></span>' : ''}</button></div></div>`;
+  const sample = currentMode() === 'sample';
+  const tag = `<span class="mode-tag${sample ? '' : ' real'}">${sample ? 'sample' : 'my budget'}</span>`;
+  return `<div class="top"><button type="button" class="logo" data-act="logmenu" aria-haspopup="dialog" aria-label="Sample or My budget"><span class="ic">${logoIcon()}</span><span>${WORDMARK}</span>${tag}</button><div class="top-acts"><button class="ib" data-go="#/history" aria-label="Search receipts">${ICON.search}</button><button class="ib" data-go="#/notifications" aria-label="Notifications${unread ? ' (new)' : ''}">${ICON.bell}${unread ? '<span class="d"></span>' : ''}</button><a class="me" href="#/settings" aria-label="You, settings">${avatar('me', '')}</a></div></div>`;
 }
 
 export function budgetGate(): Screen {

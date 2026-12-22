@@ -108,7 +108,7 @@ export function receiptCard(p: Post, o: CardOpts = {}): string {
   const name = isMine ? 'You' : store.userName(p.userId);
   const open = `data-go="#/post/${p.id}"`;
   const head = `<div class="who">${avatar(p.userId)}<div><div class="nm">${esc(name)}</div><div class="tm">${ago(p.loggedAt, store.now().getTime())}</div></div>${o.open ? '' : `<button class="more" ${open} aria-label="Open post">···</button>`}</div>`;
-  const lines = `<div class="ln"><span class="item">${esc(p.item)}</span><span class="dots"></span><b>${amt}</b></div><div class="ln s"><span>${CAT[p.category].n.toUpperCase()}</span><span class="dots"></span><span>${receiptDate(p.date)}</span></div>${ownerNote ? '<div class="only">🔒 only you see it</div>' : ''}`;
+  const lines = `<div class="ln"><span class="item">${esc(p.item)}</span><span class="dots"></span><b>${amt}</b></div><div class="ln s"><span class="catdot"><i style="background:${CAT[p.category].c}"></i>${CAT[p.category].n.toUpperCase()}</span><span class="dots"></span><span>${receiptDate(p.date)}</span></div>${ownerNote ? '<div class="only">🔒 only you see it</div>' : ''}`;
   const cap = p.caption ? `<div class="cap">${esc(p.caption)}</div>` : '';
   const pills = counts.slice(0, 3).map(([k, n]) => `<span class="pill" title="${esc(store.stickerName(k))}">${renderSticker(k)}${n}</span>`).join('');
   const bar = `<div class="bar">${pills}${o.open ? '' : `<button class="cm" ${open} aria-label="${p.comments.length} comments">💬 ${p.comments.length}</button><button class="addst" data-act="tray" data-id="${p.id}" aria-label="Add a sticker">+ sticker</button>`}</div>`;

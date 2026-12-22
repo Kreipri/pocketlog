@@ -5,7 +5,7 @@ import { STICKERS } from '../lib/stickers';
 import { entryRow, head, monthNav } from '../ui';
 import { currentMonth, viewMonth } from './navmonth';
 
-const SEQ = ['#E3F2E9', '#B7E1CB', '#7FC9A6', '#3FAA7F', '#147A58'];
+const SEQ = ['#F6EAD2', '#F7D6B5', '#F3B8BC', '#98C7AA', '#4F8A6B'];
 const bucket = (dollars: number) => dollars <= 0 ? -1 : dollars < 10 ? 0 : dollars < 20 ? 1 : dollars < 35 ? 2 : dollars < 55 ? 3 : 4;
 
 let sel = '';
@@ -35,10 +35,10 @@ export function calendarScreen(): Screen {
     const future = date > today;
     const v = st.byDay[d - 1] / 100;
     const b = bucket(v);
-    const dark = b >= 3;
+    const dark = b >= 4;
     const cls = [future ? 'fut' : '', date === sel ? 'sel' : '', date === today ? 'today' : '', !future && dark ? 'dark' : ''].filter(Boolean).join(' ');
     const bg = future || b < 0 ? 'transparent' : SEQ[b];
-    const stickerBit = sk.saved.has(date) ? `<span class="stk"><svg viewBox="0 0 60 60" aria-hidden="true" style="filter:drop-shadow(0 1px 1px rgba(20,60,40,.25))">${STICKERS.saved.svg}</svg></span>` : '';
+    const stickerBit = sk.saved.has(date) ? `<span class="stk"><svg viewBox="0 0 60 60" aria-hidden="true" style="filter:drop-shadow(0 1px 1px rgba(78,55,36,.22))">${STICKERS.saved.svg}</svg></span>` : '';
     const label = future ? '' : v > 0 ? `<small>${Math.round(v)}</small>` : '';
     cells += future
       ? `<button class="fut" disabled>${d}</button>`
@@ -59,9 +59,9 @@ export function calendarScreen(): Screen {
   const html = `${head('calendar', monthNav(monthName(mk), mk <= addMonths(cur, -18), mk >= cur))}
     <div class="card"><div class="cal">${cells}</div>
       <div class="scale">less${SEQ.map(c => `<i style="background:${c}"></i>`).join('')}more · ${store.settings().currency} per day</div></div>
-    <div class="card"><div class="ch-h"><h3>${monthName(mk).slice(0, 3)} ${selN}${when}</h3><span style="font-weight:600;color:var(--ink);font-size:13px">${money(dayTotal)}</span></div>
+    <div class="card"><div class="ch-h"><h3>${monthName(mk).slice(0, 3)} ${selN}${when}</h3><div style="display:flex;align-items:center;gap:8px">${dayPosts.length ? `<button type="button" class="pillbtn" data-act="dayreceipt" data-date="${sel}" data-all="1">day receipt</button>` : ''}<span style="font-weight:600;color:var(--ink);font-size:13px">${money(dayTotal)}</span></div></div>
       <div class="dayl">${list}</div></div>
-    <div class="card"><div class="streak"><svg viewBox="0 0 60 60" width="46" height="46" aria-hidden="true" style="overflow:visible;flex:none;filter:drop-shadow(0 2px 3px rgba(20,60,40,.25))">${STICKERS.love.svg}</svg><div><div class="k">Logging streak</div><div class="big">${sk.count} day${sk.count === 1 ? '' : 's'}</div></div><div class="pts"><div class="k">Points</div><b>${totalPoints(store)}</b></div></div>
+    <div class="card"><div class="streak"><svg viewBox="0 0 60 60" width="46" height="46" aria-hidden="true" style="overflow:visible;flex:none;filter:drop-shadow(0 2px 3px rgba(78,55,36,.22))">${STICKERS.love.svg}</svg><div><div class="k">Logging streak</div><div class="big">${sk.count} day${sk.count === 1 ? '' : 's'}</div></div><div class="pts"><div class="k">Points</div><b>${totalPoints(store)}</b></div></div>
       <div class="note" style="margin-top:4px">${saverNote}</div></div>`;
   return { html, tab: 'calendar' };
 }

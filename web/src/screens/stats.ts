@@ -44,18 +44,18 @@ export function statsScreen(): Screen {
     const v = dollars[i];
     if (!future && v > 0) {
       const top = y(v);
-      bars += `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(1.4, bw - 2.2).toFixed(1)}" height="${Math.max(2, H - 18 - top).toFixed(1)}" rx="1.6" fill="${i + 1 === todayN ? '#147A58' : '#1FA77A'}"/>`;
+      bars += `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(1.4, bw - 2.2).toFixed(1)}" height="${Math.max(2, H - 18 - top).toFixed(1)}" rx="2" fill="${i + 1 === todayN ? '#E27C98' : '#639B7B'}"/>`;
     } else if (!future || st.isFuture) {
-      bars += `<rect x="${x.toFixed(1)}" y="${H - 21}" width="${Math.max(1.2, bw - 2.2).toFixed(1)}" height="3" rx="1.5" fill="#D5E5DB"/>`;
+      bars += `<rect x="${x.toFixed(1)}" y="${H - 21}" width="${Math.max(1.2, bw - 2.2).toFixed(1)}" height="3" rx="1.5" fill="#DFD0B8"/>`;
     } else {
-      bars += `<rect x="${x.toFixed(1)}" y="${H - 21}" width="${Math.max(1.2, bw - 2.2).toFixed(1)}" height="3" rx="1.5" fill="#D5E5DB"/>`;
+      bars += `<rect x="${x.toFixed(1)}" y="${H - 21}" width="${Math.max(1.2, bw - 2.2).toFixed(1)}" height="3" rx="1.5" fill="#DFD0B8"/>`;
     }
     bars += `<rect class="hit" data-i="${i}" x="${(x - 1).toFixed(1)}" y="8" width="${bw.toFixed(1)}" height="${H - 26}" fill="transparent"/>`;
   }
-  const grid = [0, max / 2, max].map(v => `<line x1="${pad}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#E6EFEA" stroke-width="1"/><text x="${pad - 4}" y="${y(v) + 3}" text-anchor="end" style="font-family:var(--mono)" font-size="8" fill="#5F7369">${Math.round(v)}</text>`).join('');
-  const ticks = [1, 8, 15, 22, st.days].filter((d, i, a) => d <= st.days && a.indexOf(d) === i).map(d => `<text x="${pad + (d - 1) * bw + bw / 2}" y="${H - 4}" text-anchor="middle" style="font-family:var(--mono)" font-size="8" fill="#5F7369">${d}</text>`).join('');
+  const grid = [0, max / 2, max].map(v => `<line x1="${pad}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#EAE0CE" stroke-width="1"/><text x="${pad - 4}" y="${y(v) + 3}" text-anchor="end" style="font-family:var(--mono)" font-size="8" fill="#7F6A5A">${Math.round(v)}</text>`).join('');
+  const ticks = [1, 8, 15, 22, st.days].filter((d, i, a) => d <= st.days && a.indexOf(d) === i).map(d => `<text x="${pad + (d - 1) * bw + bw / 2}" y="${H - 4}" text-anchor="middle" style="font-family:var(--mono)" font-size="8" fill="#7F6A5A">${d}</text>`).join('');
   const py = y(Math.min(max, perDay / 100));
-  const paceLine = `<line x1="${pad}" x2="${W - 2}" y1="${py}" y2="${py}" stroke="#1D2B24" stroke-width="1.2" stroke-dasharray="3 3"/><text x="${W - 2}" y="${py - 4}" text-anchor="end" style="font-family:var(--mono)" font-size="8" fill="#1D2B24">daily budget ${money(Math.round(perDay))}</text>`;
+  const paceLine = `<line x1="${pad}" x2="${W - 2}" y1="${py}" y2="${py}" stroke="#3B2C24" stroke-width="1.2" stroke-dasharray="3 3"/><text x="${W - 2}" y="${py - 4}" text-anchor="end" style="font-family:var(--mono)" font-size="8" fill="#3B2C24">daily budget ${money(Math.round(perDay))}</text>`;
 
   const ratio = pace > 0 ? st.total / pace : 1;
   const note = !st.count
